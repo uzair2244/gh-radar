@@ -1,19 +1,19 @@
-# GH Radar — web
+# GH Radar web
 
-Next.js front end for the [`gh-oss-radar`](../gh-radar-web) collector. Reads
-MongoDB **server-side** from React Server Components, so there is no separate
-backend to host — `next start` serves both the UI and the data.
+Next.js front end for GH Radar. A scheduled Muse collector collects new
+public GitHub repositories each day and seeds MongoDB. This app reads MongoDB
+on the server and serves the feed, guides, policy pages and JSON endpoint.
 
 ## Run it
 
 ```sh
 npm install
-cp .env.example .env.local     # then edit MONGODB_URI
-npm run dev                    # http://localhost:3100
+cp .env.example .env.local
+npm run dev
 ```
 
-The port is **3100**, not 3000, because another of your projects
-(`mhalt-revDSM-portal-frontend`) already holds 3000 on this machine.
+The dev port is 3100. Edit `MONGODB_URI` in `.env.local` before you start.
+Keep real credentials out of git.
 
 Production:
 
@@ -22,76 +22,79 @@ npm run build
 npm start
 ```
 
-## Pointing at a live database
+## Environment
 
-Change one value in `.env.local` and restart:
+| Name | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string, kept secret |
+| `MONGODB_DB` | Database name, defaults to `gh_radar` |
+| `NEXT_PUBLIC_SITE_URL` | Public site address for canonical links, sitemap and robots |
+| `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | AdSense client id, blank until approval |
+| `NEXT_PUBLIC_ADSENSE_SLOT_HOME` | AdSense slot id for the home feed, blank until approval |
+| `NEXT_PUBLIC_ADSENSE_SLOT_GUIDE` | AdSense slot id for guide pages, blank until approval |
+| `ADSENSE_PUBLISHER_ID` | Publisher id for the ads.txt route, blank until approval |
 
-```env
-MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net
-MONGODB_DB=gh_radar
-```
-
-Nothing else changes — every query goes through `src/lib/mongodb.ts`. Note
-that MongoDB Atlas requires the IP to be in its access list, and that a
-connection string with credentials is a secret, so keep it in `.env.local`,
-which is gitignored.
+AdSense stays off while those values are blank. No publisher id is invented
+in code. When approval arrives, set the values in the host env settings,
+set `NEXT_PUBLIC_SITE_URL` to the custom domain, and redeploy.
 
 ## How it queries
 
-`src/lib/queries.ts` owns all database access. `parseFilters` turns the URL
-query string into a validated `Filters` object — every value is clamped, so a
-hand-edited URL cannot inject an unbounded query.
+`src/lib/queries.ts` owns database access. Filter values from the URL are
+validated and clamped before they reach MongoDB.
+
+Speed rules:
+
+1. Common sorts fetch one indexed page first, then score only that page in
+   TypeScript with the pure score function in `src/lib/scoring.ts`.
+2. Potential sort scores matches in MongoDB, because the score decides the
+   order. Its result is cached for five minutes.
+3. Repo results cache for five minutes by normalised filters. Facets, bounds,
+   stats, total count and run info cache for one hour.
+4. Two or more unquoted search words use the MongoDB text index when it
+   exists. A quoted phrase and a single token keep partial regex matching,
+   so the start of a repo name still matches. If the text index is missing,
+   search falls back to regex and retries the text path after an hour.
+
+Required indexes are listed in `docs/INDEXES.md`. The collector should create
+them in its index step. `scripts/indexes.mjs` can create them by hand when
+`MONGODB_URI` is set in the shell.
 
 Filters:
 
 | Param | Meaning |
 |---|---|
-| `q` | Regex match across `full_name`, `description`, and `topics` |
-| `language` | Comma-separated list, `$in` |
-| `license` | Comma-separated SPDX ids, `$in` |
-| `topic` | Comma-separated list, `$all` (AND semantics) |
+| `q` | Search text across name, description and topics |
+| `language` | Comma separated list |
+| `license` | Comma separated SPDX ids |
+| `topic` | Comma separated list, all topics must match |
 | `stars` | Minimum star count |
-| `from` / `to` | `YYYY-MM-DD` bounds on `created_at` |
-| `sort` | `stars` (default), `newest`, `forks`, `updated` |
-| `page`, `limit` | Paging; `limit` is clamped to 1–96 |
+| `from` and `to` | Date bounds on creation date |
+| `sort` | `stars`, `potential`, `newest`, `forks` or `updated` |
+| `page` and `limit` | Paging, limit clamped from 1 to 96 |
 
-Two details worth knowing:
-
-- **Facet counts are computed with their own dimension removed.** Pick a
-  topic and the language counts update to reflect that topic, instead of
-  collapsing to zero. This is the `skipDim` argument in `buildMatch`.
-- **`repo_id` is the sort tiebreaker.** Without it, two repos sharing a star
-  count could shuffle between pages and show duplicates.
+Facet counts remove their own dimension, so picking one language does not
+collapse every other language count to zero. `repo_id` is the sort tiebreaker
+so paging stays stable.
 
 ## JSON endpoint
 
-`GET /api/repos` returns the same data the page renders, so other tools can
-consume the radar without scraping HTML.
+`GET /api/repos` returns the same data the page renders.
 
 ```sh
 curl 'http://localhost:3100/api/repos?topic=mcp&language=Python&stars=50&limit=5'
-curl 'http://localhost:3100/api/repos?facets=1'          # include facet counts
+curl 'http://localhost:3100/api/repos?facets=1'
 ```
+
+Public responses carry cache headers. Errors are never cached.
 
 ## Layout
 
-```
+```text
 src/
-├── app/
-│   ├── layout.tsx        fonts, ambient background layers
-│   ├── page.tsx          async server component; awaits searchParams
-│   ├── globals.css       Tailwind v4 theme + radar animations
-│   ├── icon.svg          favicon
-│   └── api/repos/route.ts
-├── components/
-│   ├── FilterPanel.tsx   client component; writes filters to the URL
-│   └── RepoCard.tsx      server component, zero client JS
-└── lib/
-    ├── mongodb.ts        cached client (survives dev hot-reload)
-    ├── queries.ts        filter parsing, matching, facets
-    ├── format.ts         relative time, compact numbers, language colours
-    └── types.ts
+  app/            feed, guides, policy pages, sitemap, robots, ads.txt route
+  components/     filter panel, repo card, footer, consent and ad slot
+  lib/            queries, scoring, site settings, guides, types
+docs/INDEXES.md   exact MongoDB indexes the collector should create
+scripts/          manual index creation script
 ```
-
-The page is `force-dynamic`, so it is never prerendered — every request hits
-MongoDB and reflects the collector's most recent write.

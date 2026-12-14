@@ -45,8 +45,8 @@ export const SCORE_STAGE: Document = {
           ],
         },
         // Forks and archives are not original work, so they forfeit health.
-        { $cond: [{ $or: ["$is_fork", "is_archived"] }, 0, 0.6] },
-        { $cond: [{ $ifNull: ["$description", ""] }, 0.4, 0] },
+        { $cond: [{ $or: ["$is_fork", "$is_archived"] }, 0, 0.6] },
+        { $cond: [{ $ne: [{ $trim: { input: { $ifNull: ["$description", ""] } } }, ""] }, 0.4, 0] },
         { $multiply: [0.2, { $min: [{ $size: { $ifNull: ["$matched_topics", []] } }, 5] }] },
       ],
     },
@@ -81,3 +81,45 @@ export const TIER_LABEL: Record<SignalTier, string> = {
   signal: "Signal",
   baseline: "",
 };
+/** Meter ceiling. Live scores reached 28.9, so 32 leaves headroom. */
+export const SCORE_CEILING = 32;
+
+export type ScoreInput = {
+  stars?: number | null;
+  forks?: number | null;
+  pushed_at?: string | null;
+  is_fork?: boolean | null;
+  is_archived?: boolean | null;
+  description?: string | null;
+  matched_topics?: string[] | null;
+};
+
+function utcDayNumber(value: Date): number {
+  return Math.floor(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()) / 86_400_000);
+}
+
+/**
+ * Pure TypeScript twin of SCORE_STAGE. It lets the common sorts fetch one
+ * indexed page first and score only those rows, instead of scoring every
+ * match in MongoDB before sorting. Keep the weights in step with the stage.
+ */
+export function potentialScore(repo: ScoreInput, now: Date = new Date()): number {
+  const stars = Math.max(0, repo.stars ?? 0);
+  const forks = Math.max(0, repo.forks ?? 0);
+  const pushed = repo.pushed_at ? new Date(repo.pushed_at) : null;
+  const pushedRecently =
+    pushed !== null &&
+    !Number.isNaN(pushed.getTime()) &&
+    utcDayNumber(now) - utcDayNumber(pushed) <= 1;
+  const healthy = !repo.is_fork && !repo.is_archived;
+  const hasDescription = Boolean(repo.description?.trim());
+  const topicDepth = Math.min(repo.matched_topics?.length ?? 0, 5);
+  return (
+    2.0 * Math.log(1 + stars) +
+    1.2 * Math.log(1 + forks) +
+    (pushedRecently ? 1.0 : 0) +
+    (healthy ? 0.6 : 0) +
+    (hasDescription ? 0.4 : 0) +
+    0.2 * topicDepth
+  );
+}

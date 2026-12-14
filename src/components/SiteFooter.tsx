@@ -1,4 +1,7 @@
-const PROFILE = {
+import Link from "next/link";
+import { CookieChoicesButton } from "./ConsentAndAds";
+
+export const PROFILE = {
   name: "Muhammad Uzair Shahid Rao",
   title: "Senior Software Engineer & Ecosystem Architect",
   location: "Lahore, Punjab, Pakistan",
@@ -88,10 +91,23 @@ export function About() {
   );
 }
 
-export function SiteFooter({ totalAll, dbName }: { totalAll: number; dbName: string }) {
+export const FOOTER_LINKS = [
+  { href: "/", label: "Repository feed" },
+  { href: "/guides/mcp-tools", label: "MCP tools guide" },
+  { href: "/guides/cli-tools", label: "CLI tools guide" },
+  { href: "/guides/llm-tools", label: "LLM tools guide" },
+  { href: "/guides/automation-tools", label: "Automation tools guide" },
+  { href: "/about", label: "About" },
+  { href: "/methodology", label: "Methodology" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+  { href: "/contact", label: "Contact" },
+] as const;
+
+export function SiteFooter({ totalAll }: { totalAll?: number }) {
   return (
-    <footer className="mt-14 border-t border-edge pt-8 font-mono text-[0.68rem] text-ink-faint">
-      <div className="flex flex-col items-center gap-4 text-center">
+    <footer className="mt-14 border-t border-edge pt-8 font-mono text-[0.72rem] text-ink-faint">
+      <div className="flex flex-col items-center gap-5 text-center">
         <div className="flex items-center gap-2">
           <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
             <span className="absolute inset-0 rounded-full border border-signal/25" />
@@ -100,11 +116,23 @@ export function SiteFooter({ totalAll, dbName }: { totalAll: number; dbName: str
           <span className="text-ink-dim">GH·RADAR</span>
         </div>
 
-        <p>
-          {totalAll.toLocaleString()} repos indexed · reading{" "}
-          <span className="text-ink-dim">{dbName}</span> · unauthenticated
-          daily collection
-        </p>
+        <nav aria-label="Site" className="flex max-w-3xl flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          {FOOTER_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              prefetch
+              className="transition-colors hover:text-signal"
+            >
+              {link.label}
+            </Link>
+          ))}
+          <CookieChoicesButton />
+        </nav>
+
+        {typeof totalAll === "number" && (
+          <p>{totalAll.toLocaleString()} repos indexed · collected daily from public GitHub data</p>
+        )}
 
         <p className="text-ink-faint">
           Built by{" "}

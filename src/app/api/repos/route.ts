@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getFacets, getRepos, parseFilters } from "@/lib/queries";
 
-export const dynamic = "force-dynamic";
 
 /**
  * JSON view of the same data the page renders, so other tools can read the
@@ -28,19 +27,27 @@ export async function GET(request: Request) {
     const includeFacets = searchParams.get("facets") === "1";
     const facets = includeFacets ? await getFacets(filters) : undefined;
 
-    return NextResponse.json({
-      total: result.total,
-      page: result.page,
-      pages: result.pages,
-      filters,
-      facets,
-      repos: result.docs,
-    });
+    return NextResponse.json(
+      {
+        total: result.total,
+        page: result.page,
+        pages: result.pages,
+        filters,
+        facets,
+        repos: result.docs,
+      },
+      {
+        headers: {
+          "Cache-Control":
+            "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+        },
+      },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown error";
     return NextResponse.json(
       { error: "database unavailable", detail: message },
-      { status: 503 },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

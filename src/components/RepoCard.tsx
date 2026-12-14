@@ -4,11 +4,8 @@ import {
   languageColor,
   relativeTime,
 } from "@/lib/format";
-import { TIER_LABEL, tierFor } from "@/lib/scoring";
+import { SCORE_CEILING, TIER_LABEL, tierFor } from "@/lib/scoring";
 import type { RepoDoc } from "@/lib/types";
-
-/** Upper bound used to normalise the meter, just above the current max. */
-const SCORE_CEILING = 24;
 
 function Stars({ value }: { value: number }) {
   return (

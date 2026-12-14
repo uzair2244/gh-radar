@@ -249,6 +249,7 @@ export function FilterPanel({
   const [pending, startTransition] = useTransition();
 
   const [text, setText] = useState(filters.q);
+  const [starValue, setStarValue] = useState(filters.minStars);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     topic: true,
     language: true,
@@ -256,12 +257,24 @@ export function FilterPanel({
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const starDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep the box in sync when the URL changes from elsewhere (back button,
   // reset, pagination) without fighting the user mid-keystroke.
   useEffect(() => {
     setText(filters.q);
   }, [filters.q]);
+
+  useEffect(() => {
+    setStarValue(filters.minStars);
+  }, [filters.minStars]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (starDebounceRef.current) clearTimeout(starDebounceRef.current);
+    };
+  }, []);
 
   const push = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -304,8 +317,24 @@ export function FilterPanel({
     setText(value);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      setParam("q", value.trim() || null);
+      const next = value.trim();
+      if (next !== filters.q) setParam("q", next || null);
     }, 400);
+  };
+
+  const commitStars = useCallback(
+    (value: number) => {
+      if (starDebounceRef.current) clearTimeout(starDebounceRef.current);
+      if (value === filters.minStars) return;
+      setParam("stars", value === 0 ? null : String(value));
+    },
+    [filters.minStars, setParam],
+  );
+
+  const onStarSlide = (value: number) => {
+    setStarValue(value);
+    if (starDebounceRef.current) clearTimeout(starDebounceRef.current);
+    starDebounceRef.current = setTimeout(() => commitStars(value), 600);
   };
 
   const hasActiveFilters = Boolean(
@@ -320,6 +349,7 @@ export function FilterPanel({
 
   const reset = () => {
     setText("");
+    setStarValue(0);
     startTransition(() => router.push(pathname, { scroll: false }));
   };
 
@@ -457,7 +487,7 @@ export function FilterPanel({
         <div className="flex items-center justify-between">
           <h3 className="section-label">Min stars</h3>
           <span className="font-mono text-[0.72rem] tabular-nums text-warn">
-            {filters.minStars > 0 ? `≥ ${filters.minStars}` : "any"}
+            {starValue > 0 ? `≥ ${starValue}` : "any"}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -465,9 +495,9 @@ export function FilterPanel({
             <button
               key={preset}
               type="button"
-              data-active={filters.minStars === preset}
+              data-active={starValue === preset}
               className="preset-pill"
-              onClick={() => setParam("stars", preset === 0 ? null : String(preset))}
+              onClick={() => { setStarValue(preset); commitStars(preset); }}
             >
               {preset === 0 ? "any" : `≥ ${preset}`}
             </button>
@@ -478,14 +508,11 @@ export function FilterPanel({
           min={0}
           max={starCeiling}
           step={starStep}
-          value={filters.minStars}
-          onChange={(event) => {
-            const value = event.target.value;
-            push((params) => {
-              if (value === "0") params.delete("stars");
-              else params.set("stars", value);
-            });
-          }}
+          value={starValue}
+          onChange={(event) => onStarSlide(Number(event.target.value))}
+          onPointerUp={(event) => commitStars(Number(event.currentTarget.value))}
+          onKeyUp={(event) => commitStars(Number(event.currentTarget.value))}
+          onBlur={(event) => commitStars(Number(event.currentTarget.value))}
           className="w-full accent-[var(--color-warn)]"
           aria-label="Minimum stars"
         />
@@ -498,8 +525,10 @@ export function FilterPanel({
             <button
               type="button"
               onClick={() => {
-                setParam("from", null);
-                setParam("to", null);
+                push((params) => {
+                  params.delete("from");
+                  params.delete("to");
+                });
               }}
               className="font-mono text-[0.66rem] text-ink-faint transition-colors hover:text-danger"
             >

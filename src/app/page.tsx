@@ -3,8 +3,9 @@ import Link from "next/link";
 import { FilterPanel } from "@/components/FilterPanel";
 import { RepoCard } from "@/components/RepoCard";
 import { About, SiteFooter } from "@/components/SiteFooter";
+import { SiteNav } from "@/components/PageShell";
+import { AdSlot } from "@/components/ConsentAndAds";
 import { compactNumber, relativeTime } from "@/lib/format";
-import { connectionInfo } from "@/lib/mongodb";
 import {
   countAllRepos,
   getFacets,
@@ -15,8 +16,9 @@ import {
 } from "@/lib/queries";
 import type { Filters } from "@/lib/types";
 
-// Never statically prerender: every request must hit MongoDB so the listing
-// reflects what the collector most recently stored.
+// The page reads search params, so it renders per request. Database reads
+// behind it are cached in the query layer, which keeps navigation fast
+// while the daily collector writes once a day.
 export const dynamic = "force-dynamic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -60,14 +62,14 @@ function Pagination({
   return (
     <nav className="mt-10 flex flex-wrap items-center justify-center gap-1.5" aria-label="Pagination">
       {page > 1 && (
-        <Link href={pageHref(filters, page - 1)} className={base}>
+        <Link href={pageHref(filters, page - 1)} prefetch className={base}>
           ← prev
         </Link>
       )}
       {numbers.map((number) => (
         <Link
           key={number}
-          href={pageHref(filters, number)}
+          href={pageHref(filters, number)} prefetch
           aria-current={number === page ? "page" : undefined}
           className={
             number === page
@@ -79,7 +81,7 @@ function Pagination({
         </Link>
       ))}
       {page < pages && (
-        <Link href={pageHref(filters, page + 1)} className={base}>
+        <Link href={pageHref(filters, page + 1)} prefetch className={base}>
           next →
         </Link>
       )}
@@ -103,7 +105,6 @@ export default async function Page({
     getStats(),
   ]);
 
-  const conn = connectionInfo();
   const healthy = run?.status === "ok";
 
   return (
@@ -122,7 +123,7 @@ export default async function Page({
                   GH<span className="text-signal">·</span>RADAR
                 </h1>
                 <p className="text-[0.78rem] text-ink-dim">
-                  New open-source developer tools, the day they appear.
+                  New open source developer tools, the day they appear.
                 </p>
               </div>
             </div>
@@ -134,6 +135,9 @@ export default async function Page({
               tooling, so you can filter the flood down to the handful
               actually worth a look.
             </p>
+            <div className="mt-4">
+              <SiteNav current="/" />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[0.7rem]">
@@ -156,14 +160,18 @@ export default async function Page({
           </div>
         </div>
 
-        {run?.warnings && run.warnings.length > 0 && (
+        {run && run.status !== "ok" && (
           <div
             role="status"
-            className="mt-5 rounded-xl border border-warn/30 bg-warn/[0.07] px-4 py-3 text-[0.78rem] text-warn"
+            className="mt-5 rounded-xl border border-warn/30 bg-warn/[0.07] px-4 py-3 text-[0.78rem] leading-relaxed text-warn"
           >
-            <span className="font-semibold">Last run reported {run.warnings.length} warning(s):</span>{" "}
-            {run.warnings[0]}
-            {run.warnings.length > 1 && " …"}
+            <span className="font-semibold">Collection is catching up.</span>{" "}
+            Some searches were incomplete on the last run
+            {run.warnings && run.warnings.length > 0
+              ? `, with ${run.warnings.length} warning${run.warnings.length === 1 ? "" : "s"} recorded`
+              : ""}
+            . A small number of repos may be missing until the next daily run
+            repairs the gap.
           </div>
         )}
       </header>
@@ -186,6 +194,8 @@ export default async function Page({
           <span>10+ stars</span>
         </div>
       </div>
+
+      <AdSlot slotId={process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
         <Suspense fallback={<div className="panel hidden h-96 animate-pulse lg:block" />}>
@@ -238,19 +248,18 @@ export default async function Page({
             </h2>
             <p className="max-w-3xl text-[0.82rem] leading-relaxed text-ink-dim">
               Every repo carries a <span className="text-signal">potential</span>{" "}
-              score combining log-scaled stars and forks, recent commit activity,
-              project health, and how deeply it matched the developer-tool
-              topics the collector watches. Stars and forks are log-scaled so a
+              score combining log scaled stars and forks, recent commit activity,
+              project health, and how deeply it matched the developer tool
+              topics the collector watches. Stars and forks are log scaled so a
               single outlier cannot flatten everything below it, and forks carry
               their own weight, so a young project people are already building
               on can outrank a more starred one nobody has adopted.
             </p>
             <p className="mt-2 max-w-3xl text-[0.78rem] leading-relaxed text-ink-faint">
-              Age is deliberately excluded. Every repo in the collection is
-              currently the same age, so a growth rate would carry no information
-              and would just rank by raw stars. The weighting is worth revisiting
-              once the collector has covered enough days for velocity to mean
-              something.
+              Age is left out on purpose. Repos in a daily window share a
+              similar age, so a growth rate would mostly repeat the star count.
+              Read the methodology page for the full collection method and its
+              limits.
             </p>
           </section>
 
@@ -258,7 +267,7 @@ export default async function Page({
         </section>
       </div>
 
-      <SiteFooter totalAll={totalAll} dbName={conn.db} />
+      <SiteFooter totalAll={totalAll} />
     </main>
   );
 }

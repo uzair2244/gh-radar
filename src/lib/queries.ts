@@ -1,6 +1,7 @@
+import { unstable_cache } from "next/cache";
 import { Filter, Sort } from "mongodb";
 import { getDb } from "./mongodb";
-import { SCORE_STAGE, TIER_MINS } from "./scoring";
+import { SCORE_STAGE, TIER_MINS, potentialScore } from "./scoring";
 import {
   FacetValue,
   Facets,
@@ -16,6 +17,11 @@ type SortKey = (typeof SORT_KEYS)[number];
 
 /** Dimensions that a facet can be computed independently of. */
 type FacetDim = "language" | "license" | "topic";
+type SearchMode = "regex" | "text";
+
+const REPO_PROJECTION = { _id: 0 } as const;
+const HOUR = 3600;
+const FIVE_MINUTES = 300;
 
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,7 +66,7 @@ export function parseFilters(
 ): Filters {
   const sortRaw = readOne(params, "sort") as SortKey;
   return {
-    q: readOne(params, "q").slice(0, 120),
+    q: readOne(params, "q").trim().slice(0, 120),
     languages: readMany(params, "language"),
     licenses: readMany(params, "license"),
     topics: readMany(params, "topic"),
@@ -69,34 +75,81 @@ export function parseFilters(
     dateTo: readOne(params, "to").trim(),
     sort: SORT_KEYS.includes(sortRaw) ? sortRaw : "stars",
     page: Math.max(1, readNumber(params, "page", 1, 100_000)),
-    // Clamp to [1, 96]: upper bound stops a single request from pulling the
-    // whole collection, lower bound stops a bad value from disabling paging.
     limit: Math.min(Math.max(readNumber(params, "limit", 24, 96), 1), 96),
   };
 }
 
+/** Stable cache key material. Order of facet picks must not split the cache. */
+function normalizeFilters(filters: Filters): Filters {
+  const sorted = (values: string[]) => [...new Set(values)].sort();
+  return {
+    ...filters,
+    q: filters.q.trim(),
+    languages: sorted(filters.languages),
+    licenses: sorted(filters.licenses),
+    topics: sorted(filters.topics),
+  };
+}
+
+function filtersKey(filters: Filters): string {
+  const f = normalizeFilters(filters);
+  return JSON.stringify({ ...f, q: f.q.toLowerCase() });
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Search strategy.
+ *
+ * A quoted phrase and a single token keep the old partial match behaviour,
+ * because people type the start of a repo name and expect it to match. That
+ * path is a case insensitive regex and cannot use a normal index well.
+ *
+ * Two or more unquoted words use the MongoDB text index when it exists.
+ * Each word is quoted in the text query, so every word must appear somewhere
+ * in the name, description or topics. Word order and partial words are not
+ * preserved on that path. If the text index has not been created yet, the
+ * query fails once, we remember that for an hour, and regex takes over.
+ */
+export function searchModeFor(q: string): SearchMode {
+  const trimmed = q.trim();
+  if (!trimmed) return "regex";
+  if (/^".*"$/.test(trimmed)) return "regex";
+  return trimmed.split(/\s+/).filter(Boolean).length >= 2 ? "text" : "regex";
+}
+
+function searchClause(q: string, mode: SearchMode): Filter<RepoDoc> {
+  const trimmed = q.trim();
+  if (mode === "text") {
+    const search = trimmed
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((token) => `"${token.replace(/["\\]/g, " ")}"`)
+      .join(" ");
+    return { $text: { $search: search } } as Filter<RepoDoc>;
+  }
+  const phrase = /^"(.*)"$/.exec(trimmed)?.[1] ?? trimmed;
+  const rx = new RegExp(escapeRegex(phrase), "i");
+  return {
+    $or: [{ full_name: rx }, { name: rx }, { description: rx }, { topics: rx }],
+  } as Filter<RepoDoc>;
+}
 
 /**
  * Build the MongoDB match for the active filters.
  *
  * `skipDim` exists for facet counting: a language facet is computed with the
  * language filter removed, so its counts still reflect the topic and search
- * filters you have active. Without that, ticking one language would collapse
- * every other language's count to zero and you could not explore.
+ * filters you have active.
  */
 export function buildMatch(
   filters: Filters,
   skipDim?: FacetDim,
+  mode: SearchMode = searchModeFor(filters.q),
 ): Filter<RepoDoc> {
   const clauses: Filter<RepoDoc>[] = [];
 
-  if (filters.q) {
-    const rx = new RegExp(escapeRegex(filters.q), "i");
-    clauses.push({
-      $or: [{ full_name: rx }, { description: rx }, { topics: rx }],
-    } as Filter<RepoDoc>);
-  }
+  if (filters.q) clauses.push(searchClause(filters.q, mode));
 
   if (filters.languages.length && skipDim !== "language") {
     clauses.push({ language: { $in: filters.languages } } as Filter<RepoDoc>);
@@ -116,9 +169,6 @@ export function buildMatch(
     clauses.push({ stars: { $gte: filters.minStars } } as Filter<RepoDoc>);
   }
 
-  // created_at is stored as an ISO-8601 string, and ISO strings sort
-  // lexicographically in chronological order, so plain string comparison is
-  // correct here. Guard the shape so a stray value cannot match everything.
   if (ISO_DATE.test(filters.dateFrom)) {
     clauses.push({ created_at: { $gte: filters.dateFrom } } as Filter<RepoDoc>);
   }
@@ -131,6 +181,34 @@ export function buildMatch(
   if (clauses.length === 0) return {};
   if (clauses.length === 1) return clauses[0];
   return { $and: clauses };
+}
+
+const globalForSearch = globalThis as unknown as {
+  __ghRadarTextIndexMissingUntil?: number;
+};
+
+function isMissingTextIndex(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /text index|no text index|index.*\$text/i.test(message);
+}
+
+/** Run a query in text mode when eligible, with one safe regex fallback. */
+async function withSearchFallback<T>(
+  filters: Filters,
+  run: (mode: SearchMode) => Promise<T>,
+): Promise<T> {
+  const mode = searchModeFor(filters.q);
+  if (mode !== "text") return run("regex");
+  if ((globalForSearch.__ghRadarTextIndexMissingUntil ?? 0) > Date.now()) {
+    return run("regex");
+  }
+  try {
+    return await run("text");
+  } catch (error) {
+    if (!isMissingTextIndex(error)) throw error;
+    globalForSearch.__ghRadarTextIndexMissingUntil = Date.now() + HOUR * 1000;
+    return run("regex");
+  }
 }
 
 function sortSpecFor(sort: Filters["sort"]): Sort {
@@ -149,42 +227,82 @@ function sortSpecFor(sort: Filters["sort"]): Sort {
   }
 }
 
-export async function getRepos(filters: Filters): Promise<RepoResult> {
+function plainRepo(doc: RepoDoc): RepoDoc {
+  // Cached values must be serializable. The projection already drops _id,
+  // and this round trip drops any driver specific value that slips through.
+  return JSON.parse(JSON.stringify(doc)) as RepoDoc;
+}
+
+async function getReposUncached(filters: Filters): Promise<RepoResult> {
   const db = await getDb();
   const repos = db.collection<RepoDoc>("repos");
-  const match = buildMatch(filters);
   const skip = (filters.page - 1) * filters.limit;
 
-  // Every read runs the scoring stage, so each card can render its own signal
-  // badge rather than only the rows under sort=potential. That costs an
-  // in-memory sort (a computed field cannot use an index), which is free at the
-  // current collection size, but past roughly 100k docs the score should be
-  // materialised by the collector and indexed instead.
-  //
-  // repo_id stays the tiebreaker on every sort, so paging never repeats or
-  // drops a row when two repos score identically.
-  const [docs, total] = await Promise.all([
-    repos
-      .aggregate(
-        [
-          { $match: match },
-          SCORE_STAGE,
-          { $sort: sortSpecFor(filters.sort) },
-          { $skip: skip },
-          { $limit: filters.limit },
-        ],
-        { allowDiskUse: true },
-      )
-      .toArray() as Promise<RepoDoc[]>,
-    repos.countDocuments(match),
-  ]);
+  return withSearchFallback(filters, async (mode) => {
+    const match = buildMatch(filters, undefined, mode);
+    const hasMatch = Object.keys(match).length > 0;
 
-  return {
-    docs,
-    total,
-    page: filters.page,
-    pages: Math.max(1, Math.ceil(total / filters.limit)),
-  };
+    const countPromise = hasMatch
+      ? repos.countDocuments(match)
+      : repos.estimatedDocumentCount();
+
+    let docsPromise: Promise<RepoDoc[]>;
+    if (filters.sort === "potential") {
+      // Potential is computed, so MongoDB must score matches before sorting.
+      // The five minute result cache keeps repeat navigation off this path.
+      docsPromise = repos
+        .aggregate(
+          [
+            { $match: match },
+            SCORE_STAGE,
+            { $sort: sortSpecFor(filters.sort) },
+            { $skip: skip },
+            { $limit: filters.limit },
+            { $project: REPO_PROJECTION },
+          ],
+          { allowDiskUse: true },
+        )
+        .toArray() as Promise<RepoDoc[]>;
+    } else {
+      // Fast path. Sort and limit with an index first, then score only the
+      // page being shown. This was the main navigation cost.
+      docsPromise = repos
+        .find(match, { projection: REPO_PROJECTION })
+        .sort(sortSpecFor(filters.sort))
+        .skip(skip)
+        .limit(filters.limit)
+        .toArray()
+        .then((rows) => {
+          const now = new Date();
+          return rows.map((row) => ({
+            ...row,
+            potentialScore: potentialScore(row, now),
+          }));
+        });
+    }
+
+    const [docs, total] = await Promise.all([docsPromise, countPromise]);
+    return {
+      docs: docs.map(plainRepo),
+      total,
+      page: filters.page,
+      pages: Math.max(1, Math.ceil(total / filters.limit)),
+    };
+  });
+}
+
+const getReposCached = unstable_cache(
+  async (key: string, filters: Filters) => {
+    void key;
+    return getReposUncached(filters);
+  },
+  ["gh-radar-repos"],
+  { revalidate: FIVE_MINUTES, tags: ["gh-radar-data"] },
+);
+
+export async function getRepos(filters: Filters): Promise<RepoResult> {
+  const normalized = normalizeFilters(filters);
+  return getReposCached(filtersKey(normalized), normalized);
 }
 
 type FacetRow = { _id: string | null; count: number };
@@ -197,77 +315,116 @@ function toFacetValues(rows: FacetRow[], emptyLabel = "Unknown"): FacetValue[] {
   }));
 }
 
-export async function getFacets(filters: Filters): Promise<Facets> {
+async function getBoundsUncached(): Promise<Pick<Facets, "dateRange" | "maxStars">> {
   const db = await getDb();
   const repos = db.collection<RepoDoc>("repos");
-
-  const [languages, licenses, topics, bounds] = await Promise.all([
+  const [oldest, newest, starred] = await Promise.all([
     repos
-      .aggregate([
-        { $match: buildMatch(filters, "language") },
-        { $group: { _id: "$language", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 16 },
-      ])
-      .toArray() as Promise<FacetRow[]>,
+      .find({}, { projection: { _id: 0, created_at: 1 } })
+      .sort({ created_at: 1, repo_id: 1 })
+      .limit(1)
+      .toArray(),
     repos
-      .aggregate([
-        { $match: buildMatch(filters, "license") },
-        { $group: { _id: "$license.spdx_id", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 16 },
-      ])
-      .toArray() as Promise<FacetRow[]>,
+      .find({}, { projection: { _id: 0, created_at: 1 } })
+      .sort({ created_at: -1, repo_id: 1 })
+      .limit(1)
+      .toArray(),
     repos
-      .aggregate([
-        { $match: buildMatch(filters, "topic") },
-        { $unwind: "$topics" },
-        { $group: { _id: "$topics", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 40 },
-      ])
-      .toArray() as Promise<FacetRow[]>,
-    repos
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            minDate: { $min: "$created_at" },
-            maxDate: { $max: "$created_at" },
-            maxStars: { $max: "$stars" },
-          },
-        },
-      ])
-      .toArray() as Promise<
-        { _id: null; minDate: string | null; maxDate: string | null; maxStars: number }[]
-      >,
+      .find({}, { projection: { _id: 0, stars: 1 } })
+      .sort({ stars: -1, repo_id: 1 })
+      .limit(1)
+      .toArray(),
   ]);
-
-  const bound = bounds[0];
-
   return {
-    languages: toFacetValues(languages),
-    licenses: toFacetValues(licenses),
-    topics: toFacetValues(topics),
     dateRange: {
-      from: bound?.minDate ? bound.minDate.slice(0, 10) : null,
-      to: bound?.maxDate ? bound.maxDate.slice(0, 10) : null,
+      from: oldest[0]?.created_at ? oldest[0].created_at.slice(0, 10) : null,
+      to: newest[0]?.created_at ? newest[0].created_at.slice(0, 10) : null,
     },
-    maxStars: bound?.maxStars ?? 100,
+    maxStars: starred[0]?.stars ?? 100,
   };
 }
 
-export async function countAllRepos(): Promise<number> {
+const getBoundsCached = unstable_cache(getBoundsUncached, ["gh-radar-bounds"], {
+  revalidate: HOUR,
+  tags: ["gh-radar-data"],
+});
+
+async function getFacetsUncached(filters: Filters): Promise<Facets> {
+  const db = await getDb();
+  const repos = db.collection<RepoDoc>("repos");
+
+  return withSearchFallback(filters, async (mode) => {
+    const [languages, licenses, topics, bounds] = await Promise.all([
+      repos
+        .aggregate([
+          { $match: buildMatch(filters, "language", mode) },
+          { $group: { _id: "$language", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 16 },
+        ])
+        .toArray() as Promise<FacetRow[]>,
+      repos
+        .aggregate([
+          { $match: buildMatch(filters, "license", mode) },
+          { $group: { _id: "$license.spdx_id", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 16 },
+        ])
+        .toArray() as Promise<FacetRow[]>,
+      repos
+        .aggregate([
+          { $match: buildMatch(filters, "topic", mode) },
+          { $unwind: "$topics" },
+          { $group: { _id: "$topics", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 40 },
+        ])
+        .toArray() as Promise<FacetRow[]>,
+      getBoundsCached(),
+    ]);
+
+    return {
+      languages: toFacetValues(languages),
+      licenses: toFacetValues(licenses),
+      topics: toFacetValues(topics),
+      dateRange: bounds.dateRange,
+      maxStars: bounds.maxStars,
+    };
+  });
+}
+
+const getFacetsCached = unstable_cache(
+  async (key: string, filters: Filters) => {
+    void key;
+    return getFacetsUncached(filters);
+  },
+  ["gh-radar-facets"],
+  { revalidate: HOUR, tags: ["gh-radar-data"] },
+);
+
+export async function getFacets(filters: Filters): Promise<Facets> {
+  const normalized = normalizeFilters(filters);
+  // Page and limit do not change facet counts, so keep them out of the key.
+  const facetFilters = { ...normalized, page: 1, limit: 24 };
+  return getFacetsCached(filtersKey(facetFilters), facetFilters);
+}
+
+async function countAllReposUncached(): Promise<number> {
   const db = await getDb();
   return db.collection<RepoDoc>("repos").estimatedDocumentCount();
 }
 
+export const countAllRepos = unstable_cache(
+  countAllReposUncached,
+  ["gh-radar-total"],
+  { revalidate: HOUR, tags: ["gh-radar-data"] },
+);
+
 /**
- * Headline figures for the insight band. Counted across the whole collection
- * rather than the active filter set: these describe what the radar has seen,
- * not what the current query happens to match.
+ * Headline figures for the insight band. This still scores the collection
+ * in MongoDB, so it is cached for an hour instead of running on navigation.
  */
-export async function getStats(): Promise<RadarStats> {
+async function getStatsUncached(): Promise<RadarStats> {
   const db = await getDb();
   const repos = db.collection<RepoDoc>("repos");
 
@@ -344,25 +501,39 @@ export async function getStats(): Promise<RadarStats> {
     rising: row?.rising ?? 0,
     pushedToday: row?.pushedToday ?? 0,
     daysCovered,
-    // Every repo sharing one run date means any narrower window is empty, so
-    // the UI can say so instead of showing a blank grid.
     dateFilterInert: daysCovered <= 1,
   };
 }
 
-export async function getRunInfo(): Promise<RunInfo | null> {
+export const getStats = unstable_cache(getStatsUncached, ["gh-radar-stats"], {
+  revalidate: HOUR,
+  tags: ["gh-radar-data"],
+});
+
+async function getRunInfoUncached(): Promise<RunInfo | null> {
   const db = await getDb();
   const run = await db
     .collection("runs")
-    .findOne({}, { sort: { started_at: -1 } });
+    .findOne({}, { sort: { started_at: -1 }, projection: { _id: 0 } });
   if (!run) return null;
   return {
-    window: run.window,
-    status: run.status,
-    repos_new: run.repos_new,
-    repos_touched: run.repos_touched,
-    finished_at: run.finished_at,
-    warnings: run.warnings ?? [],
-    days_collected: run.days_collected,
+    window: typeof run.window === "string" ? run.window : undefined,
+    status: typeof run.status === "string" ? run.status : undefined,
+    repos_new: typeof run.repos_new === "number" ? run.repos_new : undefined,
+    repos_touched:
+      typeof run.repos_touched === "number" ? run.repos_touched : undefined,
+    finished_at:
+      typeof run.finished_at === "string" ? run.finished_at : undefined,
+    // Only the count reaches the page. Raw warning text stays in the database.
+    warnings: Array.isArray(run.warnings)
+      ? run.warnings.map(() => "warning")
+      : [],
+    days_collected:
+      typeof run.days_collected === "number" ? run.days_collected : undefined,
   };
 }
+
+export const getRunInfo = unstable_cache(getRunInfoUncached, ["gh-radar-run"], {
+  revalidate: HOUR,
+  tags: ["gh-radar-data"],
+});
