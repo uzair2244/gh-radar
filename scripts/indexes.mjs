@@ -31,6 +31,7 @@ try {
         name: "repo_text",
         weights: { full_name: 10, topics: 5, description: 1 },
         default_language: "english",
+        language_override: "text_language",
       },
     ],
   ];

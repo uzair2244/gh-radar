@@ -36,6 +36,7 @@ db.repos.createIndex(
     name: "repo_text",
     weights: { full_name: 10, topics: 5, description: 1 },
     default_language: "english",
+    language_override: "text_language",
   },
 )
 ```
@@ -49,7 +50,11 @@ db.runs.createIndex({ started_at: -1 }, { name: "started_at" })
 ## Notes
 
 1. The topics index is a multikey index because topics is an array.
-2. Only one text index can exist on a collection. Check for an older text
+2. The language override points at a field repos do not carry, because the
+   existing language field holds programming language names. Without that,
+   MongoDB treats values like Python as a text language override and
+   rejects writes.
+3. Only one text index can exist on a collection. Check for an older text
    index before creating `repo_text`.
-3. Index builds on a live collection should run in a quiet window and be
+4. Index builds on a live collection should run in a quiet window and be
    checked with `db.repos.getIndexes()` after creation.

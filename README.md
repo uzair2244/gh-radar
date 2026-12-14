@@ -28,6 +28,7 @@ npm start
 |---|---|
 | `MONGODB_URI` | MongoDB connection string, kept secret |
 | `MONGODB_DB` | Database name, defaults to `gh_radar` |
+| `GH_RADAR_COLLECTOR_KEY` | Shared key for the protected collector seed API |
 | `NEXT_PUBLIC_SITE_URL` | Public site address for canonical links, sitemap and robots |
 | `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | AdSense client id, blank until approval |
 | `NEXT_PUBLIC_ADSENSE_SLOT_HOME` | AdSense slot id for the home feed, blank until approval |
@@ -56,9 +57,19 @@ Speed rules:
    so the start of a repo name still matches. If the text index is missing,
    search falls back to regex and retries the text path after an hour.
 
-Required indexes are listed in `docs/INDEXES.md`. The collector should create
-them in its index step. `scripts/indexes.mjs` can create them by hand when
+Required indexes are listed in `docs/INDEXES.md`. The collector creates
+them through its index step. `scripts/indexes.mjs` can create them by hand when
 `MONGODB_URI` is set in the shell.
+
+## Collector seed API
+
+The scheduled collector seeds through `POST /api/collector` over HTTPS, so
+the MongoDB connection stays server side in the host env settings. Set
+`GH_RADAR_COLLECTOR_KEY` in Vercel to a long random value. The collector
+needs `GH_RADAR_SEED_URL` set to the public collector endpoint and
+`GH_RADAR_COLLECTOR_KEY` set to the same value. The endpoint accepts narrow
+typed actions only, checks the bearer key with a timing safe comparison,
+and returns a not configured response while the key is blank.
 
 Filters:
 
