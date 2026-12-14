@@ -390,29 +390,9 @@ async function report(db: Db, payload: Record<string, unknown>) {
   const cutoff = new Date(Date.now() - recentDays * 86400000).toISOString();
   const match = { created_at: { $gte: cutoff } };
 
-  async function group(field: string) {
-    return repos
-      .aggregate([
-        { $match: match },
-        {
-          $group: {
-            _id: `$${field}`,
-            count: { $sum: 1 },
-            stars: { $sum: "$stars" },
-          },
-        },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ])
-      .toArray();
-  }
-
   const [
     totalRepos,
     recentCount,
-    byLicense,
-    byLanguage,
-    byTopic,
     topRepos,
     lastRun,
     runsRecorded,
@@ -422,9 +402,6 @@ async function report(db: Db, payload: Record<string, unknown>) {
   ] = await Promise.all([
     repos.estimatedDocumentCount(),
     repos.countDocuments(match),
-    group("license.spdx_id"),
-    group("language"),
-    group("topics"),
     repos
       .find(match, {
         projection: {
@@ -460,9 +437,6 @@ async function report(db: Db, payload: Record<string, unknown>) {
     newest_last_run_date: newestRunDate?.last_run_date ?? null,
     recent_days: recentDays,
     recent_count: recentCount,
-    by_license: byLicense,
-    by_language: byLanguage,
-    by_topic: byTopic,
     top_repos: topRepos.map((repo) => ({
       full_name: repo.full_name ?? null,
       stars: repo.stars ?? null,
