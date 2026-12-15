@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { AdSenseScript, ConsentBanner } from "@/components/ConsentAndAds";
-import { AskRadarChat } from "@/components/AskRadarChat";
+import { AskRadarLazy } from "@/components/AskRadarLazy";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import "./globals.css";
 
@@ -51,12 +51,15 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrains.variable}`}>
+      <head>
+        <link rel="preconnect" href="https://ghradarbridge.duckdns.org" crossOrigin="anonymous" />
+      </head>
       <body>
         <div className="grid-backdrop" aria-hidden="true" />
         <div className="glow-cyan fixed inset-0 -z-10" aria-hidden="true" />
         <div className="glow-violet fixed inset-0 -z-10" aria-hidden="true" />
         {children}
-        <AskRadarChat />
+        <AskRadarLazy />
         <ConsentBanner />
         <AdSenseScript />
         <Analytics />

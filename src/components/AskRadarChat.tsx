@@ -16,20 +16,46 @@ type RepoResult = {
   url: string;
 };
 
+type PlanLayer = {
+  name: string;
+  purpose: string;
+  why: string;
+  pick: RepoResult;
+  alternatives: RepoResult[];
+};
+
+type Plan = {
+  title: string;
+  layers: PlanLayer[];
+  buildOrder: string[];
+  risks: string[];
+  nextSteps: string[];
+  provider?: string;
+  cached?: boolean;
+};
+
 type Message = {
   id: number;
   role: "user" | "radar";
   text: string;
   results?: RepoResult[];
+  plan?: Plan;
   error?: boolean;
   retryQuery?: string;
 };
 
 const SUGGESTIONS = [
-  "Rising AI agent repos in TypeScript",
-  "Text to CAD MCP tools",
-  "Rust terminal file manager",
-  "Small repos worth contributing to",
+  "I want to build an AI invoicing app for freelancers",
+  "I want to build a habit tracker with social challenges",
+  "I want to build a local marketplace for handmade goods",
+  "I want to build a podcast clip editor with AI captions",
+];
+
+const FOLLOW_UPS = ["Make it cheaper", "Python only", "Add payments", "Mobile first"];
+const STAGES = [
+  "Understanding your idea",
+  "Scanning 132,266 repositories",
+  "Assembling your stack",
 ];
 
 function formatStars(value: number) {
@@ -49,12 +75,14 @@ function RadarMark({ small = false }: { small?: boolean }) {
   );
 }
 
-export function AskRadarChat() {
+export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
   const [phase, setPhase] = useState<"closed" | "opening" | "open" | "closing">("closed");
   const [origin, setOrigin] = useState({ x: "92%", y: "92%" });
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState(0);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -88,6 +116,22 @@ export function AskRadarChat() {
   }
 
   useEffect(() => {
+    if (autoOpen) openChat();
+    // Runs once when the lazy shell hands over after a click.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen]);
+
+  useEffect(() => {
+    if (!loading) return;
+    setStage(0);
+    const timers = [
+      window.setTimeout(() => setStage(1), 2600),
+      window.setTimeout(() => setStage(2), 8200),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [loading]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" && phase === "open") closeChat();
     }
@@ -108,25 +152,53 @@ export function AskRadarChat() {
       ...current,
       { id: idRef.current++, role: "user", text: query },
     ]);
+    const history = messages.slice(-6).map((message) => ({
+      role: message.role,
+      text: message.plan
+        ? `${message.plan.title}. Layers: ${message.plan.layers
+            .map((layer) => `${layer.name} using ${layer.pick.fullName}`)
+            .join(", ")}`
+        : message.text,
+    }));
     try {
       const response = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify({ idea: query, history }),
       });
       const data = (await response.json()) as {
         answer?: string;
+        title?: string;
+        layers?: PlanLayer[];
+        buildOrder?: string[];
+        risks?: string[];
+        nextSteps?: string[];
+        provider?: string;
+        cached?: boolean;
         results?: RepoResult[];
         error?: string;
       };
-      if (!response.ok) throw new Error(data.error || "The scan lost signal. Retry in a moment.");
+      if (!response.ok) throw new Error(data.error || "The planner lost signal. Retry in a moment.");
+      const plan: Plan | undefined =
+        data.layers && data.layers.length > 0
+          ? {
+              title: data.title || "Your stack blueprint",
+              layers: data.layers,
+              buildOrder: data.buildOrder || [],
+              risks: data.risks || [],
+              nextSteps: data.nextSteps || [],
+              provider: data.provider,
+              cached: data.cached,
+            }
+          : undefined;
       setMessages((current) => [
         ...current,
         {
           id: idRef.current++,
           role: "radar",
-          text: data.answer || "Scan complete.",
+          text: data.answer || "Blueprint ready.",
           results: data.results || [],
+          plan,
         },
       ]);
     } catch (error) {
@@ -143,6 +215,28 @@ export function AskRadarChat() {
     } finally {
       setLoading(false);
       window.setTimeout(() => inputRef.current?.focus(), 60);
+    }
+  }
+
+  async function copyStack(message: Message) {
+    if (!message.plan) return;
+    const lines = [
+      message.plan.title,
+      message.text,
+      "",
+      ...message.plan.layers.map(
+        (layer) => `${layer.name}: ${layer.pick.fullName} (${layer.pick.url})`,
+      ),
+      "",
+      "Build order",
+      ...message.plan.buildOrder.map((step, index) => `${index + 1}. ${step}`),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId(null), 2200);
+    } catch {
+      setCopiedId(null);
     }
   }
 
@@ -194,7 +288,7 @@ export function AskRadarChat() {
               </div>
             </div>
             <div className="ask-radar-status">
-              <span aria-hidden="true" /> Semantic scan live
+              <span aria-hidden="true" /> Stack planner live
             </div>
             <button type="button" className="ask-radar-close" onClick={closeChat} aria-label="Close chat">
               <span aria-hidden="true">×</span>
@@ -206,10 +300,10 @@ export function AskRadarChat() {
               {messages.length === 0 && (
                 <div className="ask-radar-empty">
                   <p className="ask-radar-kicker">132,266 repositories in range</p>
-                  <h3>What should the radar find?</h3>
+                  <h3>What do you want to build?</h3>
                   <p>
-                    Describe a tool, a stack or a problem. The scan reads meaning across the
-                    index and returns the strongest repository signals.
+                    Describe the product in plain words. The radar breaks it into layers,
+                    scans the index for each layer and assembles a full open source stack.
                   </p>
                   <div className="ask-radar-suggestions">
                     {SUGGESTIONS.map((suggestion) => (
@@ -274,6 +368,95 @@ export function AskRadarChat() {
                       ))}
                     </div>
                   )}
+                  {message.plan && (
+                    <div className="ask-plan">
+                      <div className="ask-plan-head">
+                        <h3>{message.plan.title}</h3>
+                        <button type="button" className="ask-copy" onClick={() => void copyStack(message)}>
+                          {copiedId === message.id ? "Copied" : "Copy stack"}
+                        </button>
+                      </div>
+                      {message.plan.layers.map((layer, layerIndex) => (
+                        <section key={layer.name} className="ask-layer">
+                          <div className="ask-layer-head">
+                            <span>{String(layerIndex + 1).padStart(2, "0")}</span>
+                            <div>
+                              <h4>{layer.name}</h4>
+                              <p>{layer.purpose}</p>
+                            </div>
+                          </div>
+                          <a className="ask-repo-card ask-pick" href={layer.pick.url} target="_blank" rel="noreferrer">
+                            <div className="ask-repo-top">
+                              <span className="ask-repo-rank">Top pick</span>
+                              <span className="ask-repo-match">{Math.round(layer.pick.score * 100)}% match</span>
+                            </div>
+                            <h4>{layer.pick.fullName}</h4>
+                            {layer.pick.description && <p>{layer.pick.description}</p>}
+                            <div className="ask-repo-meta">
+                              <span>{layer.pick.language}</span>
+                              <span>★ {formatStars(layer.pick.stars)}</span>
+                              {layer.pick.growthStars !== null && layer.pick.growthStars > 0 && (
+                                <span>+{formatStars(layer.pick.growthStars)} since listed</span>
+                              )}
+                            </div>
+                            <span className="ask-repo-open">Open repository</span>
+                          </a>
+                          <p className="ask-why">{layer.why}</p>
+                          {layer.alternatives.length > 0 && (
+                            <div className="ask-alts">
+                              <span>Also in range</span>
+                              {layer.alternatives.map((alt) => (
+                                <a key={alt.repoId} href={alt.url} target="_blank" rel="noreferrer">
+                                  {alt.fullName} · ★ {formatStars(alt.stars)}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      ))}
+                      {message.plan.buildOrder.length > 0 && (
+                        <div className="ask-plan-list">
+                          <h4>Build order</h4>
+                          <ol>
+                            {message.plan.buildOrder.map((step) => (
+                              <li key={step}>{step}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+                      {message.plan.risks.length > 0 && (
+                        <div className="ask-plan-list">
+                          <h4>Watch out for</h4>
+                          <ul>
+                            {message.plan.risks.map((risk) => (
+                              <li key={risk}>{risk}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {message.plan.nextSteps.length > 0 && (
+                        <div className="ask-plan-list">
+                          <h4>First moves</h4>
+                          <ul>
+                            {message.plan.nextSteps.map((step) => (
+                              <li key={step}>{step}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <p className="ask-plan-note">
+                        Picks come from newly listed repositories in the radar index. Open each
+                        repository and check license, activity and fit before building on it.
+                      </p>
+                      <div className="ask-followups">
+                        {FOLLOW_UPS.map((chip) => (
+                          <button key={chip} type="button" disabled={loading} onClick={() => void ask(chip)}>
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </article>
               ))}
 
@@ -281,8 +464,8 @@ export function AskRadarChat() {
                 <div className="ask-scanning" role="status" aria-label="Scanning repositories">
                   <RadarMark />
                   <div>
-                    <strong>Scanning the field</strong>
-                    <span>Reading meaning, stars and growth signals</span>
+                    <strong>{STAGES[stage]}</strong>
+                    <span>Layer by layer, from meaning, stars and growth signals</span>
                   </div>
                   <i aria-hidden="true" />
                 </div>
@@ -299,8 +482,8 @@ export function AskRadarChat() {
               ref={inputRef}
               value={input}
               rows={1}
-              maxLength={500}
-              placeholder="Ask for a tool, a stack or a problem"
+              maxLength={900}
+              placeholder="Tell the radar what you want to build"
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -310,7 +493,7 @@ export function AskRadarChat() {
               }}
             />
             <button type="submit" disabled={loading || input.trim().length < 3}>
-              {loading ? "Scanning" : "Scan"}
+              {loading ? "Planning" : "Plan"}
             </button>
           </form>
         </section>

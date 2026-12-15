@@ -21,7 +21,15 @@ type SortKey = (typeof SORT_KEYS)[number];
 type FacetDim = "language" | "license" | "topic";
 type SearchMode = "regex" | "text";
 
-const REPO_PROJECTION = { _id: 0 } as const;
+// Only fields the cards and scoring read. Returning whole documents made
+// the home HTML several times larger than the visible content.
+const REPO_PROJECTION = {
+  _id: 0, repo_id: 1, full_name: 1, owner_login: 1, name: 1, html_url: 1,
+  description: 1, topics: 1, language: 1, stars: 1, forks: 1,
+  open_issues: 1, is_fork: 1, is_archived: 1, license: 1, created_at: 1,
+  pushed_at: 1, matched_topics: 1, first_seen_at: 1, initial_stars: 1,
+  baseline_at: 1, baseline_source: 1, growth_stars: 1, availability: 1,
+} as const;
 const HOUR = 3600;
 const FIVE_MINUTES = 300;
 
@@ -244,7 +252,17 @@ function sortSpecFor(sort: Filters["sort"]): Sort {
 function plainRepo(doc: RepoDoc): RepoDoc {
   // Cached values must be serializable. The projection already drops _id,
   // and this round trip drops any driver specific value that slips through.
-  return JSON.parse(JSON.stringify(doc)) as RepoDoc;
+  const plain = JSON.parse(JSON.stringify(doc)) as RepoDoc;
+  // Cards clamp description to three lines and show six topics, so longer
+  // values only inflate the page payload.
+  if (plain.description && plain.description.length > 300) {
+    plain.description = plain.description.slice(0, 300);
+  }
+  if (Array.isArray(plain.topics)) plain.topics = plain.topics.slice(0, 8);
+  if (Array.isArray(plain.matched_topics)) {
+    plain.matched_topics = plain.matched_topics.slice(0, 5);
+  }
+  return plain;
 }
 
 async function getReposUncached(filters: Filters): Promise<RepoResult> {
@@ -272,7 +290,7 @@ async function getReposUncached(filters: Filters): Promise<RepoResult> {
             { $sort: sortSpecFor(filters.sort) },
             { $skip: skip },
             { $limit: filters.limit },
-            { $project: REPO_PROJECTION },
+            { $project: { ...REPO_PROJECTION, potentialScore: 1 } },
           ],
           { allowDiskUse: true },
         )
@@ -553,7 +571,7 @@ export const getRunInfo = unstable_cache(getRunInfoUncached, ["gh-radar-run"], {
 });
 
 /** Biggest verified growth stories, for the Spotted Early section. */
-export async function getSpottedEarly(): Promise<RepoDoc[]> {
+async function getSpottedEarlyUncached(): Promise<RepoDoc[]> {
   const db = await getDb();
   const rows = await db
     .collection<RepoDoc>("repos")
@@ -571,3 +589,9 @@ export async function getSpottedEarly(): Promise<RepoDoc[]> {
 }
 
 
+
+export const getSpottedEarly = unstable_cache(
+  getSpottedEarlyUncached,
+  ["gh-radar-spotted-early"],
+  { revalidate: FIVE_MINUTES, tags: ["gh-radar-data"] },
+);
