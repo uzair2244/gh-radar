@@ -48,7 +48,7 @@ function cleanText(value: unknown, max = 320) {
 
 /** Prose shown to visitors carries no dash punctuation. */
 function cleanProse(value: unknown, max = 900) {
-  let text = cleanText(value, max).replace(/[—–]/g, ",");
+  let text = cleanText(value, max).replace(/[—–\u2011]/g, ",");
   text = text.replace(/(\w)-(\w)/g, "$1 $2").replace(/(\w)-(\w)/g, "$1 $2");
   return text;
 }
