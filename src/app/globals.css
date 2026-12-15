@@ -493,3 +493,103 @@
     text-decoration: none;
   }
 }
+
+/* Ask GH Radar full screen chat */
+body.ask-radar-lock { overflow: hidden; }
+body.ask-radar-lock > *:not(.ask-radar-screen) { filter: blur(14px) saturate(.55); opacity: .08; transform: scale(.985); transition: filter .65s ease, opacity .65s ease, transform .65s ease; }
+.ask-radar-button { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 70; display: flex; align-items: center; gap: .65rem; min-height: 3.4rem; padding: .55rem 1rem .55rem .65rem; border: 1px solid rgba(45,255,196,.45); border-radius: 999px; color: #dcfff2; background: rgba(3,20,20,.82); box-shadow: 0 0 0 1px rgba(45,255,196,.08), 0 18px 50px rgba(0,0,0,.5), 0 0 34px rgba(45,255,196,.18); backdrop-filter: blur(16px); font: 600 .82rem var(--font-mono); letter-spacing: .04em; cursor: pointer; transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.ask-radar-button:hover { transform: translateY(-3px) scale(1.02); border-color: rgba(45,255,196,.85); box-shadow: 0 22px 58px rgba(0,0,0,.55), 0 0 48px rgba(45,255,196,.3); }
+.ask-radar-mark { position: relative; display: inline-block; width: 3rem; height: 3rem; flex: 0 0 auto; border-radius: 50%; background: radial-gradient(circle, rgba(45,255,196,.18), rgba(3,30,28,.1) 62%, transparent 72%); }
+.ask-radar-mark-small { width: 2.25rem; height: 2.25rem; }
+.ask-radar-ring { position: absolute; inset: 8%; border: 1px solid rgba(45,255,196,.42); border-radius: 50%; }
+.ask-radar-ring-two { inset: 27%; border-color: rgba(45,255,196,.3); }
+.ask-radar-sweep { position: absolute; inset: 4%; border-radius: 50%; background: conic-gradient(from 0deg, rgba(45,255,196,.75), rgba(45,255,196,.14) 18%, transparent 28%); animation: sweep 3.6s linear infinite; mask: radial-gradient(circle, transparent 0 12%, #000 13%); }
+.ask-radar-core { position: absolute; left: 50%; top: 50%; width: .42rem; height: .42rem; transform: translate(-50%,-50%); border-radius: 50%; background: #8fffe0; box-shadow: 0 0 14px #2dffc4; }
+.ask-radar-blip { position: absolute; width: .28rem; height: .28rem; border-radius: 50%; background: #d8fff3; box-shadow: 0 0 12px #2dffc4; animation: ask-blip 2.8s ease-in-out infinite; }
+.ask-radar-blip-one { left: 68%; top: 28%; }
+.ask-radar-blip-two { left: 30%; top: 66%; animation-delay: 1.2s; }
+@keyframes ask-blip { 0%,100% { opacity: .25; transform: scale(.7);} 45% { opacity: 1; transform: scale(1.35);} }
+
+.ask-radar-screen { --ask-x: 92%; --ask-y: 92%; position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; overflow: hidden; color: #eafff7; background: radial-gradient(circle at 50% 42%, rgba(20,110,88,.34), transparent 34rem), radial-gradient(circle at 85% 10%, rgba(34,211,238,.16), transparent 28rem), linear-gradient(145deg, #020807 0%, #031310 48%, #02070d 100%); clip-path: circle(150% at var(--ask-x) var(--ask-y)); }
+.ask-radar-opening { animation: ask-dissolve-in .78s cubic-bezier(.22,1,.36,1) both; }
+.ask-radar-closing { animation: ask-dissolve-out .62s cubic-bezier(.55,0,.85,.36) both; pointer-events: none; }
+@keyframes ask-dissolve-in { 0% { opacity: 0; clip-path: circle(0 at var(--ask-x) var(--ask-y)); filter: blur(22px) brightness(1.8); transform: scale(1.04);} 45% { opacity: .92; filter: blur(7px) brightness(1.25);} 100% { opacity: 1; clip-path: circle(150% at var(--ask-x) var(--ask-y)); filter: blur(0); transform: scale(1);} }
+@keyframes ask-dissolve-out { 0% { opacity: 1; clip-path: circle(150% at var(--ask-x) var(--ask-y)); filter: blur(0);} 55% { opacity: .75; filter: blur(9px) brightness(1.35);} 100% { opacity: 0; clip-path: circle(0 at var(--ask-x) var(--ask-y)); filter: blur(24px) brightness(1.8); transform: scale(.98);} }
+.ask-radar-field { position: absolute; inset: 0; pointer-events: none; overflow: hidden; background-image: linear-gradient(rgba(45,255,196,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(45,255,196,.035) 1px, transparent 1px); background-size: 54px 54px; mask-image: radial-gradient(circle at 50% 45%, #000, transparent 82%); }
+.ask-field-ring { position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%); border: 1px solid rgba(45,255,196,.13); border-radius: 50%; }
+.ask-field-ring-one { width: 34rem; height: 34rem; } .ask-field-ring-two { width: 58rem; height: 58rem; } .ask-field-ring-three { width: 84rem; height: 84rem; border-color: rgba(45,255,196,.07); }
+.ask-field-sweep { position: absolute; left: 50%; top: 46%; width: 84rem; height: 84rem; transform-origin: center; translate: -50% -50%; border-radius: 50%; background: conic-gradient(from 20deg, rgba(45,255,196,.13), transparent 16%); animation: sweep 14s linear infinite; }
+.ask-field-cross { position: absolute; background: rgba(45,255,196,.1); } .ask-field-cross-x { left: 0; right: 0; top: 46%; height: 1px; } .ask-field-cross-y { top: 0; bottom: 0; left: 50%; width: 1px; }
+.ask-radar-field i { --i: 0; position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #8fffe0; box-shadow: 0 0 12px #2dffc4; left: calc(7% + var(--i) * 5.1%); top: calc(12% + (var(--i) * 37 % 72) * 1%); opacity: .16; animation: ask-particle 5s ease-in-out infinite; animation-delay: calc(var(--i) * -.37s); }
+@keyframes ask-particle { 0%,100% { opacity: .08; transform: translateY(10px) scale(.7);} 50% { opacity: .75; transform: translateY(-16px) scale(1.25);} }
+
+.ask-radar-header { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 1rem; padding: max(1rem, env(safe-area-inset-top)) clamp(1rem,4vw,3rem) 1rem; border-bottom: 1px solid rgba(45,255,196,.16); background: linear-gradient(180deg, rgba(2,18,15,.72), rgba(2,18,15,.28)); backdrop-filter: blur(18px); animation: ask-rise .7s .12s cubic-bezier(.22,1,.36,1) both; }
+.ask-radar-brand { display: flex; align-items: center; gap: .85rem; min-width: 0; }
+.ask-radar-brand p { margin: 0; color: #6ee7c8; font: 600 .68rem var(--font-mono); letter-spacing: .22em; text-transform: uppercase; }
+.ask-radar-brand h2 { margin: .1rem 0 0; font-size: clamp(1.25rem,3vw,2rem); line-height: 1; letter-spacing: -.035em; }
+.ask-radar-status { display: flex; align-items: center; gap: .5rem; color: #9adfc9; font: 500 .72rem var(--font-mono); }
+.ask-radar-status span { width: .5rem; height: .5rem; border-radius: 50%; background: #2dffc4; box-shadow: 0 0 14px #2dffc4; animation: ask-blip 2.2s infinite; }
+.ask-radar-close { width: 2.8rem; height: 2.8rem; border: 1px solid rgba(143,255,224,.3); border-radius: 50%; color: #dcfff2; background: rgba(45,255,196,.06); font-size: 1.7rem; line-height: 1; cursor: pointer; transition: transform .25s ease, background .25s ease; }
+.ask-radar-close:hover { transform: rotate(90deg); background: rgba(45,255,196,.16); }
+.ask-radar-scroll { position: relative; z-index: 1; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgba(45,255,196,.35) transparent; }
+.ask-radar-thread { width: min(1120px,100%); margin: 0 auto; padding: clamp(1.2rem,4vw,3.5rem) clamp(1rem,4vw,3rem) 2rem; }
+.ask-radar-empty { max-width: 760px; margin: clamp(2rem,9vh,7rem) auto 0; text-align: center; animation: ask-rise .75s .22s cubic-bezier(.22,1,.36,1) both; }
+.ask-radar-kicker { color: #6ee7c8; font: 600 .72rem var(--font-mono); letter-spacing: .2em; text-transform: uppercase; }
+.ask-radar-empty h3 { margin: 1rem 0; font-size: clamp(2.6rem,8vw,6.4rem); line-height: .92; letter-spacing: -.065em; text-wrap: balance; text-shadow: 0 0 42px rgba(45,255,196,.22); }
+.ask-radar-empty > p:last-of-type { max-width: 620px; margin: 0 auto; color: #a9c9bd; font-size: clamp(.98rem,2vw,1.12rem); line-height: 1.7; }
+.ask-radar-suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; margin-top: 2.2rem; text-align: left; }
+.ask-radar-suggestions button { display: flex; align-items: center; gap: .75rem; padding: 1rem; border: 1px solid rgba(45,255,196,.2); border-radius: 1rem; color: #dcfff2; background: linear-gradient(135deg, rgba(45,255,196,.09), rgba(34,211,238,.035)); backdrop-filter: blur(14px); cursor: pointer; transition: transform .25s ease, border-color .25s ease, background .25s ease; }
+.ask-radar-suggestions button:hover { transform: translateY(-3px); border-color: rgba(45,255,196,.65); background: rgba(45,255,196,.14); }
+.ask-radar-suggestions span { width: .55rem; height: .55rem; flex: 0 0 auto; border-radius: 50%; background: #2dffc4; box-shadow: 0 0 14px #2dffc4; }
+.ask-message { margin: 0 0 1.4rem; animation: ask-rise .55s cubic-bezier(.22,1,.36,1) both; }
+.ask-message-user { width: fit-content; max-width: min(680px,88%); margin-left: auto; padding: .95rem 1.1rem; border: 1px solid rgba(143,255,224,.34); border-radius: 1.35rem 1.35rem .35rem 1.35rem; background: linear-gradient(135deg, rgba(45,255,196,.2), rgba(34,211,238,.1)); box-shadow: 0 16px 42px rgba(0,0,0,.28); }
+.ask-message-radar { padding: 1.1rem 0 0; }
+.ask-message-label { margin-bottom: .45rem; color: #6ee7c8; font: 700 .64rem var(--font-mono); letter-spacing: .2em; text-transform: uppercase; }
+.ask-message-user .ask-message-label { color: #b8ffe9; }
+.ask-message > p { margin: 0; color: #eafff7; font-size: 1rem; line-height: 1.65; }
+.ask-message-error > p { color: #fecdd3; }
+.ask-retry { margin-top: .8rem; padding: .55rem .9rem; border: 1px solid rgba(251,113,133,.5); border-radius: 999px; color: #ffe4e6; background: rgba(251,113,133,.1); cursor: pointer; }
+.ask-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; margin-top: 1.1rem; }
+.ask-repo-card { --card: 0; position: relative; display: flex; flex-direction: column; min-height: 13rem; padding: 1.05rem; overflow: hidden; border: 1px solid rgba(45,255,196,.2); border-radius: 1.2rem; color: inherit; text-decoration: none; background: linear-gradient(150deg, rgba(8,42,36,.78), rgba(4,18,24,.72)); backdrop-filter: blur(16px); box-shadow: 0 20px 55px rgba(0,0,0,.28); animation: ask-card .65s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--card) * 70ms); transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.ask-repo-card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 90% 0, rgba(45,255,196,.18), transparent 42%); pointer-events: none; }
+.ask-repo-card:hover { transform: translateY(-4px); border-color: rgba(45,255,196,.62); box-shadow: 0 26px 65px rgba(0,0,0,.38), 0 0 34px rgba(45,255,196,.13); }
+.ask-repo-top, .ask-repo-meta, .ask-repo-topics { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ask-repo-top { justify-content: space-between; font-family: var(--font-mono); font-size: .68rem; }
+.ask-repo-rank { color: #5eead4; } .ask-repo-match { padding: .22rem .5rem; border: 1px solid rgba(45,255,196,.35); border-radius: 999px; color: #8fffe0; background: rgba(45,255,196,.08); }
+.ask-repo-card h4 { position: relative; margin: .85rem 0 .45rem; font-size: 1.08rem; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.ask-repo-card > p { position: relative; display: -webkit-box; margin: 0; overflow: hidden; color: #a9c9bd; font-size: .88rem; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.ask-repo-meta { margin-top: auto; padding-top: 1rem; color: #c8f7e8; font: 600 .72rem var(--font-mono); }
+.ask-repo-meta span:not(:last-child)::after { content: "·"; margin-left: .5rem; color: #47796a; }
+.ask-repo-topics { margin-top: .65rem; }
+.ask-repo-topics span { padding: .18rem .45rem; border: 1px solid rgba(143,255,224,.16); border-radius: 999px; color: #8fb8aa; font-size: .68rem; }
+.ask-repo-open { position: relative; margin-top: .9rem; color: #2dffc4; font: 700 .72rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ask-scanning { position: relative; display: flex; align-items: center; gap: 1rem; max-width: 560px; margin: 1rem auto; padding: 1rem 1.2rem; overflow: hidden; border: 1px solid rgba(45,255,196,.25); border-radius: 1.2rem; background: rgba(3,28,24,.72); backdrop-filter: blur(16px); }
+.ask-scanning strong, .ask-scanning span { display: block; } .ask-scanning span { margin-top: .2rem; color: #8fb8aa; font-size: .82rem; }
+.ask-scanning i { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(45,255,196,.16) 50%, transparent 80%); animation: ask-scan 1.5s ease-in-out infinite; }
+@keyframes ask-scan { from { transform: translateX(-100%);} to { transform: translateX(100%);} }
+.ask-radar-composer { position: relative; z-index: 2; display: flex; gap: .75rem; width: min(920px,calc(100% - 2rem)); margin: 0 auto max(1rem, env(safe-area-inset-bottom)); padding: .55rem; border: 1px solid rgba(45,255,196,.34); border-radius: 1.45rem; background: rgba(2,22,19,.82); box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 0 42px rgba(45,255,196,.12); backdrop-filter: blur(22px); animation: ask-rise .7s .3s cubic-bezier(.22,1,.36,1) both; }
+.ask-radar-composer textarea { flex: 1; min-width: 0; max-height: 8rem; resize: none; border: 0; outline: 0; padding: .8rem .9rem; color: #eafff7; background: transparent; font: 500 1rem var(--font-sans); }
+.ask-radar-composer textarea::placeholder { color: #6f9588; }
+.ask-radar-composer button { align-self: stretch; min-width: 6.2rem; border: 0; border-radius: 1.05rem; color: #022019; background: linear-gradient(135deg,#8fffe0,#2dffc4 55%,#22d3ee); box-shadow: 0 0 28px rgba(45,255,196,.28); font: 800 .82rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: transform .2s ease, opacity .2s ease; }
+.ask-radar-composer button:hover:not(:disabled) { transform: translateY(-2px); }
+.ask-radar-composer button:disabled { opacity: .38; cursor: not-allowed; }
+@keyframes ask-rise { from { opacity: 0; transform: translateY(22px) scale(.985); filter: blur(8px);} to { opacity: 1; transform: none; filter: blur(0);} }
+@keyframes ask-card { from { opacity: 0; transform: translateY(26px) scale(.96); filter: blur(10px);} to { opacity: 1; transform: none; filter: blur(0);} }
+
+@media (max-width: 720px) {
+  .ask-radar-button span:last-child { display: none; }
+  .ask-radar-button { padding: .5rem; }
+  .ask-radar-header { grid-template-columns: 1fr auto; padding-inline: 1rem; }
+  .ask-radar-status { display: none; }
+  .ask-radar-thread { padding-inline: 1rem; }
+  .ask-radar-empty { margin-top: 2.2rem; }
+  .ask-radar-suggestions, .ask-results { grid-template-columns: 1fr; }
+  .ask-repo-card { min-height: 0; }
+  .ask-radar-composer { width: calc(100% - 1rem); border-radius: 1.2rem; }
+  .ask-radar-composer button { min-width: 4.8rem; }
+  .ask-field-ring-one { width: 24rem; height: 24rem; } .ask-field-ring-two { width: 38rem; height: 38rem; } .ask-field-ring-three, .ask-field-sweep { width: 54rem; height: 54rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-radar-opening, .ask-radar-closing, .ask-radar-header, .ask-radar-empty, .ask-message, .ask-repo-card, .ask-radar-composer, .ask-field-sweep, .ask-radar-sweep, .ask-radar-field i, .ask-scanning i { animation: none !important; }
+  body.ask-radar-lock > *:not(.ask-radar-screen) { transition: none; }
+}
