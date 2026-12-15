@@ -625,3 +625,15 @@ body.ask-radar-lock > *:not(.ask-radar-screen) { filter: blur(14px) saturate(.55
 @media (prefers-reduced-motion: reduce) {
   .ask-layer { animation: none !important; }
 }
+
+/* Visual fixes from live Chrome check */
+.ask-radar-button { min-height: 3rem; padding: .45rem .85rem .45rem .55rem; }
+.ask-radar-scroll { scroll-padding-bottom: 9rem; }
+.ask-radar-thread { padding-bottom: 10rem; }
+.ask-message { scroll-margin-top: 1rem; }
+.ask-repo-meta { color: #e2fff4; font-size: .8rem; }
+.ask-repo-topics span { color: #b7d9cc; font-size: .75rem; }
+.ask-layer-head p, .ask-plan-note { color: #b7d9cc; }
+.ask-radar-empty { margin-top: clamp(1rem,4vh,3rem); }
+.ask-radar-empty h3 { font-size: clamp(2.4rem,6vw,4.6rem); }
+.ask-radar-suggestions { margin-top: 1.6rem; }

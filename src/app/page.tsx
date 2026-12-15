@@ -120,7 +120,7 @@ export default async function Page({
   const healthy = run?.status === "ok";
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-8 sm:px-6 lg:px-10">
+    <main className="mx-auto w-full max-w-[1500px] px-4 pb-36 pt-8 sm:px-6 lg:px-10">
       <header className="mb-9">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0">

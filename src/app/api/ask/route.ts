@@ -97,6 +97,7 @@ async function enrich(hits: BridgeHit[]) {
       repoId: hit.repo_id,
       fullName: hit.full_name,
       score: hit.score,
+      rank: typeof (hit as { rank?: number }).rank === "number" ? (hit as { rank?: number }).rank : hit.score,
       language: hit.language || "Unknown",
       stars,
       forks: typeof doc?.forks === "number" ? doc.forks : null,
@@ -225,7 +226,7 @@ async function searchMode(query: string) {
     .map((hit) => {
       const stars = Math.max(0, Number(hit.stars) || 0);
       const starSignal = Math.min(1, Math.log10(stars + 1) / 5);
-      return { ...hit, stars, rank: hit.score * 0.7 + starSignal * 0.3 };
+      return { ...hit, stars, rank: hit.score * 0.5 + starSignal * 0.5 };
     })
     .sort((a, b) => b.rank - a.rank)
     .slice(0, 8);
@@ -233,7 +234,7 @@ async function searchMode(query: string) {
   const results = ranked.map(toCard);
   const top = results[0];
   const answer = top
-    ? `Scan complete. ${results.length} signals matched your request. Strongest signal is ${top.fullName} with a ${Math.round(top.score * 100)} percent match and ${top.stars.toLocaleString()} stars. Open a card to inspect the repository.`
+    ? `Scan complete. ${results.length} signals matched your request. Strongest signal is ${top.fullName} with a ${Math.round((top.rank ?? top.score) * 100)} percent signal and ${top.stars.toLocaleString()} star${top.stars === 1 ? "" : "s"}. Open a card to inspect the repository.`
     : "Scan complete. No strong signal matched that request. Try naming the language, the tool type or the problem in simpler words.";
   return NextResponse.json({ mode: "search", answer, results });
 }

@@ -6,6 +6,7 @@ type RepoResult = {
   repoId: number;
   fullName: string;
   score: number;
+  rank?: number;
   language: string;
   stars: number;
   forks: number | null;
@@ -54,7 +55,7 @@ const SUGGESTIONS = [
 const FOLLOW_UPS = ["Make it cheaper", "Python only", "Add payments", "Mobile first"];
 const STAGES = [
   "Understanding your idea",
-  "Scanning 132,266 repositories",
+  "Scanning every available repository",
   "Assembling your stack",
 ];
 
@@ -86,6 +87,7 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const messageRefs = useRef(new Map<number, HTMLElement>());
   const idRef = useRef(1);
 
   const visible = phase !== "closed";
@@ -140,7 +142,18 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
   }, [phase]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    const last = messages[messages.length - 1];
+    if (last?.role === "radar") {
+      // Land on the start of the answer, not the bottom of a long blueprint.
+      messageRefs.current
+        .get(last.id)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (loading) {
+      scrollRef.current?.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: "smooth",
+      });
+    }
   }, [messages, loading]);
 
   async function ask(queryText: string) {
@@ -299,7 +312,7 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
             <div className="ask-radar-thread">
               {messages.length === 0 && (
                 <div className="ask-radar-empty">
-                  <p className="ask-radar-kicker">132,266 repositories in range</p>
+                  <p className="ask-radar-kicker">Every available repository in range</p>
                   <h3>What do you want to build?</h3>
                   <p>
                     Describe the product in plain words. The radar breaks it into layers,
@@ -319,6 +332,10 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
               {messages.map((message) => (
                 <article
                   key={message.id}
+                  ref={(node) => {
+                    if (node) messageRefs.current.set(message.id, node);
+                    else messageRefs.current.delete(message.id);
+                  }}
                   className={`ask-message ask-message-${message.role}${message.error ? " ask-message-error" : ""}`}
                 >
                   <div className="ask-message-label">{message.role === "user" ? "You" : "Radar"}</div>
@@ -345,7 +362,7 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
                         >
                           <div className="ask-repo-top">
                             <span className="ask-repo-rank">{String(index + 1).padStart(2, "0")}</span>
-                            <span className="ask-repo-match">{Math.round(repo.score * 100)}% match</span>
+                            <span className="ask-repo-match">{Math.round((repo.rank ?? repo.score) * 100)}% signal</span>
                           </div>
                           <h4>{repo.fullName}</h4>
                           {repo.description && <p>{repo.description}</p>}
@@ -388,7 +405,7 @@ export function AskRadarChat({ autoOpen = false }: { autoOpen?: boolean }) {
                           <a className="ask-repo-card ask-pick" href={layer.pick.url} target="_blank" rel="noreferrer">
                             <div className="ask-repo-top">
                               <span className="ask-repo-rank">Top pick</span>
-                              <span className="ask-repo-match">{Math.round(layer.pick.score * 100)}% match</span>
+                              <span className="ask-repo-match">{Math.round((layer.pick.rank ?? layer.pick.score) * 100)}% signal</span>
                             </div>
                             <h4>{layer.pick.fullName}</h4>
                             {layer.pick.description && <p>{layer.pick.description}</p>}
