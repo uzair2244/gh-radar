@@ -24,6 +24,24 @@ db.repos.createIndex({ last_run_date: 1 }, { name: "last_run_date" })
 db.repos.createIndex({ last_run_date: 1, "license.spdx_id": 1 }, { name: "run_license" })
 ```
 
+## Listing, growth and refresh indexes
+
+```js
+db.repos.createIndex({ first_seen_at: -1, repo_id: 1 }, { name: "listed_repo" })
+db.repos.createIndex(
+  { baseline_source: 1, growth_stars: -1, repo_id: 1 },
+  { name: "baseline_growth_repo" },
+)
+db.repos.createIndex(
+  { refresh_priority: 1, next_refresh_at: 1, stars: -1, repo_id: 1 },
+  { name: "refresh_queue" },
+)
+db.repo_snapshots.createIndex(
+  { repo_id: 1, at: -1 },
+  { name: "repo_snapshot_at" },
+)
+```
+
 ## Text search index
 
 Two or more unquoted search words use this index. A quoted phrase and a

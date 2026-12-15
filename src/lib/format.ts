@@ -56,3 +56,16 @@ export function dateOnly(iso?: string): string {
   if (Number.isNaN(date.getTime())) return "unknown";
   return date.toISOString().slice(0, 10);
 }
+
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/** Human date such as 13 Dec 2026, always in UTC to match stored stamps. */
+export function dateLabel(iso?: string): string {
+  if (!iso) return "unknown";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "unknown";
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}

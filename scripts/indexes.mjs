@@ -24,6 +24,15 @@ try {
     [{ "license.spdx_id": 1, stars: -1, repo_id: 1 }, { name: "license_stars_repo" }],
     [{ topics: 1, stars: -1, repo_id: 1 }, { name: "topics_stars_repo" }],
     [{ last_run_date: 1 }, { name: "last_run_date" }],
+    [{ first_seen_at: -1, repo_id: 1 }, { name: "listed_repo" }],
+    [
+      { baseline_source: 1, growth_stars: -1, repo_id: 1 },
+      { name: "baseline_growth_repo" },
+    ],
+    [
+      { refresh_priority: 1, next_refresh_at: 1, stars: -1, repo_id: 1 },
+      { name: "refresh_queue" },
+    ],
     [{ last_run_date: 1, "license.spdx_id": 1 }, { name: "run_license" }],
     [
       { full_name: "text", description: "text", topics: "text" },
@@ -39,6 +48,10 @@ try {
     const name = await repos.createIndex(keys, options);
     console.log(`repos index ready: ${name}`);
   }
+  const snapshotsName = await db
+    .collection("repo_snapshots")
+    .createIndex({ repo_id: 1, at: -1 }, { name: "repo_snapshot_at" });
+  console.log(`repo_snapshots index ready: ${snapshotsName}`);
   const runsName = await db
     .collection("runs")
     .createIndex({ started_at: -1 }, { name: "started_at" });

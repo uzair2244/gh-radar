@@ -1,8 +1,7 @@
 import {
   compactNumber,
-  dateOnly,
+  dateLabel,
   languageColor,
-  relativeTime,
 } from "@/lib/format";
 import { SCORE_CEILING, TIER_LABEL, tierFor } from "@/lib/scoring";
 import type { RepoDoc } from "@/lib/types";
@@ -27,7 +26,20 @@ function Stars({ value }: { value: number }) {
   );
 }
 
+/**
+ * Growth proof strip threshold: at least 100 stars gained, or at least
+ * 50 gained with a tenfold rise from the frozen baseline.
+ */
+function growthStory(repo: RepoDoc) {
+  if (typeof repo.initial_stars !== "number") return null;
+  const gained = repo.stars - repo.initial_stars;
+  const multiple = repo.initial_stars > 0 ? repo.stars / repo.initial_stars : 0;
+  if (!(gained >= 100 || (gained >= 50 && multiple >= 10))) return null;
+  return { gained, initial: repo.initial_stars };
+}
+
 export function RepoCard({ repo }: { repo: RepoDoc }) {
+  const growth = growthStory(repo);
   const license = repo.license?.spdx_id ?? "NOASSERTION";
   const tier = tierFor(repo.potentialScore);
   const score = repo.potentialScore ?? 0;
@@ -49,8 +61,10 @@ export function RepoCard({ repo }: { repo: RepoDoc }) {
             <span className="text-ink-dim">/</span>
             <span className="text-signal">{repo.name}</span>
           </a>
-          <p className="mt-0.5 font-mono text-[0.68rem] text-ink-faint">
-            created {dateOnly(repo.created_at)} · seen {relativeTime(repo.last_seen_at)}
+          <p className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[0.68rem] leading-relaxed text-ink-faint">
+            <span>Created {dateLabel(repo.created_at)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Listed on GH Radar {dateLabel(repo.first_seen_at)}</span>
           </p>
         </div>
 
@@ -66,6 +80,30 @@ export function RepoCard({ repo }: { repo: RepoDoc }) {
           </span>
         </div>
       </div>
+
+      {growth && (
+        <p className="rounded-lg border border-signal/25 bg-signal/[0.07] px-3 py-2 text-[0.76rem] leading-relaxed text-ink-dim">
+          {repo.baseline_source === "last_capture" ? (
+            <>
+              Tracked from {dateLabel(repo.baseline_at)} at{" "}
+              <b className="text-signal">
+                {compactNumber(growth.initial)} star{growth.initial === 1 ? "" : "s"}
+              </b>
+              . Now {compactNumber(repo.stars)} stars, up{" "}
+              {compactNumber(growth.gained)} since tracking began.
+            </>
+          ) : (
+            <>
+              Spotted at{" "}
+              <b className="text-signal">
+                {compactNumber(growth.initial)} star{growth.initial === 1 ? "" : "s"}
+              </b>
+              . Now {compactNumber(repo.stars)} stars, up{" "}
+              {compactNumber(growth.gained)} since listing.
+            </>
+          )}
+        </p>
+      )}
 
       <p className="line-clamp-3 min-h-[2.6rem] text-[0.82rem] leading-relaxed text-ink-dim">
         {repo.description?.trim() || <span className="italic text-ink-faint">No description provided.</span>}
@@ -107,6 +145,14 @@ export function RepoCard({ repo }: { repo: RepoDoc }) {
               title="This is a fork, not original work"
             >
               fork
+            </span>
+          )}
+          {repo.availability === "unavailable" && (
+            <span
+              className="rounded border border-danger/30 px-1.5 py-0.5 text-[0.62rem] text-danger"
+              title="This repo is no longer public on GitHub"
+            >
+              unavailable
             </span>
           )}
           {repo.is_archived && (

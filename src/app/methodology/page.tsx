@@ -31,6 +31,30 @@ export default function MethodologyPage() {
         is stored once, with public facts such as name, description, topics,
         language, licence, stars, forks and dates.
       </p>
+      <h2>Listing dates and growth</h2>
+      <p>
+        Every card shows two dates. The created date is when the repo appeared
+        on GitHub. The listed date is when GH Radar first stored it. On
+        listing day the star and fork counts are frozen as a baseline, and
+        that baseline never changes afterwards. Growth since listing is the
+        current star count compared with that frozen starting count.
+      </p>
+      <p>
+        A small number of older records were captured more than once before
+        baselines existed. For those, the card says tracked from a date
+        instead of spotted at listing, because only the later count can be
+        proven. Growth since listing sorting uses listing baselines only.
+      </p>
+      <h2>Keeping old repos current</h2>
+      <p>
+        Listed repos are refreshed after discovery. Repos with 100 or more
+        stars refresh daily. Repos with 10 to 99 stars refresh every three
+        days. The rest rotate through a weekly cycle. A daily sweep also
+        checks the most starred recent repos in each watched topic, so a
+        sudden breakout is picked up quickly. Renamed repos keep their
+        history. Repos that leave public view are marked unavailable and
+        their listing record stays.
+      </p>
       <h2>What is kept out</h2>
       <ul>
         <li>Private repositories are never collected.</li>
@@ -53,7 +77,7 @@ export default function MethodologyPage() {
       <h2>Limits you should know</h2>
       <ul>
         <li>GitHub search can return incomplete results under load, so a small number of repos may be missing.</li>
-        <li>Star and fork counts are a snapshot from collection time and grow stale.</li>
+        <li>Star and fork counts refresh on the cycle above, so a quiet repo can be up to a week behind GitHub.</li>
         <li>A high score does not review code, security or licence fit for your use.</li>
         <li>Always read the repo, its licence and its recent commits before you depend on it.</li>
       </ul>

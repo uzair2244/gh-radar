@@ -30,6 +30,16 @@ export type RepoDoc = {
   first_seen_at: string;
   last_seen_at: string;
   last_run_date: string;
+  /** Stars and forks frozen at listing time, or at the last capture for older records. */
+  initial_stars?: number;
+  initial_forks?: number;
+  baseline_at?: string;
+  baseline_source?: "listing" | "last_capture";
+  growth_stars?: number;
+  last_refreshed_at?: string;
+  next_refresh_at?: string;
+  refresh_priority?: number;
+  availability?: "active" | "unavailable";
   /**
    * Computed at query time by `SCORE_STAGE`, never stored. Present on every
    * document the repository layer returns.
@@ -89,7 +99,14 @@ export type Filters = {
   minStars: number;
   dateFrom: string;
   dateTo: string;
-  sort: "stars" | "newest" | "forks" | "updated" | "potential";
+  sort:
+    | "stars"
+    | "newest"
+    | "forks"
+    | "updated"
+    | "potential"
+    | "listed"
+    | "growth";
   page: number;
   limit: number;
 };

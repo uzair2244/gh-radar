@@ -19,6 +19,8 @@ const SORTS = [
   { value: "newest", label: "Newest" },
   { value: "forks", label: "Most forks" },
   { value: "updated", label: "Recently updated" },
+  { value: "listed", label: "Recently listed" },
+  { value: "growth", label: "Biggest growth since listing" },
 ] as const;
 
 const SORT_LABEL: Record<string, string> = Object.fromEntries(

@@ -32,7 +32,8 @@ export default function AboutPage() {
       </p>
       <h2>What you can do here</h2>
       <ul>
-        <li>Browse the <Link href="/" prefetch>repository feed</Link> and sort by stars, potential, forks or recency.</li>
+        <li>Browse the <Link href="/" prefetch>repository feed</Link> and sort by stars, potential, forks, recency, listing date or growth since listing.</li>
+        <li>Check the Spotted Early section to see repos GH Radar listed while they were still small.</li>
         <li>Read the <Link href="/methodology" prefetch>methodology</Link> to see how collection and scoring work.</li>
         <li>Use the guides below before you install or trust a new tool.</li>
       </ul>

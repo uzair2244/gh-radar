@@ -12,7 +12,9 @@ import {
   RunInfo,
 } from "./types";
 
-const SORT_KEYS = ["stars", "newest", "forks", "updated", "potential"] as const;
+const SORT_KEYS = [
+  "stars", "newest", "forks", "updated", "potential", "listed", "growth",
+] as const;
 type SortKey = (typeof SORT_KEYS)[number];
 
 /** Dimensions that a facet can be computed independently of. */
@@ -172,6 +174,14 @@ export function buildMatch(
   if (ISO_DATE.test(filters.dateFrom)) {
     clauses.push({ created_at: { $gte: filters.dateFrom } } as Filter<RepoDoc>);
   }
+  if (filters.sort === "growth") {
+    // Growth since listing is only provable for listing baselines.
+    clauses.push({
+      baseline_source: "listing",
+      initial_stars: { $exists: true },
+    } as Filter<RepoDoc>);
+  }
+
   if (ISO_DATE.test(filters.dateTo)) {
     clauses.push({
       created_at: { $lte: `${filters.dateTo}T23:59:59.999Z` },
@@ -221,6 +231,10 @@ function sortSpecFor(sort: Filters["sort"]): Sort {
       return { updated_at: -1, repo_id: 1 };
     case "potential":
       return { potentialScore: -1, repo_id: 1 };
+    case "listed":
+      return { first_seen_at: -1, repo_id: 1 };
+    case "growth":
+      return { growth_stars: -1, repo_id: 1 };
     case "stars":
     default:
       return { stars: -1, repo_id: 1 };
@@ -537,3 +551,27 @@ export const getRunInfo = unstable_cache(getRunInfoUncached, ["gh-radar-run"], {
   revalidate: HOUR,
   tags: ["gh-radar-data"],
 });
+
+async function getSpottedEarlyUncached(): Promise<RepoDoc[]> {
+  const db = await getDb();
+  const rows = await db
+    .collection<RepoDoc>("repos")
+    .find(
+      { baseline_source: "listing", growth_stars: { $gte: 100 } },
+      { projection: REPO_PROJECTION },
+    )
+    .sort({ growth_stars: -1, repo_id: 1 })
+    .limit(6)
+    .toArray();
+  const now = new Date();
+  return rows.map((row) =>
+    plainRepo({ ...row, potentialScore: potentialScore(row, now) }),
+  );
+}
+
+/** Biggest verified growth stories, for the Spotted Early section. */
+export const getSpottedEarly = unstable_cache(
+  getSpottedEarlyUncached,
+  ["gh-radar-spotted-early"],
+  { revalidate: FIVE_MINUTES, tags: ["gh-radar-data"] },
+);

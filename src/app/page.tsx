@@ -11,6 +11,7 @@ import {
   getFacets,
   getRepos,
   getRunInfo,
+  getSpottedEarly,
   getStats,
   parseFilters,
 } from "@/lib/queries";
@@ -97,12 +98,23 @@ export default async function Page({
   const params = await searchParams;
   const filters = parseFilters(params);
 
-  const [result, facets, run, totalAll, stats] = await Promise.all([
+  const isDefaultView =
+    !filters.q &&
+    filters.languages.length === 0 &&
+    filters.licenses.length === 0 &&
+    filters.topics.length === 0 &&
+    filters.minStars === 0 &&
+    !filters.dateFrom &&
+    !filters.dateTo &&
+    filters.sort === "stars" &&
+    filters.page === 1;
+  const [result, facets, run, totalAll, stats, spottedEarly] = await Promise.all([
     getRepos(filters),
     getFacets(filters),
     getRunInfo(),
     countAllRepos(),
     getStats(),
+    isDefaultView ? getSpottedEarly() : Promise.resolve([]),
   ]);
 
   const healthy = run?.status === "ok";
@@ -197,6 +209,35 @@ export default async function Page({
 
       <AdSlot slotId={process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME} />
 
+      {spottedEarly.length > 0 && (
+        <section aria-labelledby="spotted-early-heading" className="mb-10">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 id="spotted-early-heading" className="section-label">
+                Spotted early
+              </h2>
+              <p className="mt-1 max-w-2xl text-[0.82rem] leading-relaxed text-ink-dim">
+                Repos GH Radar listed while they were still small, ranked by
+                stars gained since listing. The starting count is frozen on
+                the day each repo is listed.
+              </p>
+            </div>
+            <Link
+              href="/?sort=growth"
+              prefetch
+              className="font-mono text-[0.72rem] text-signal transition-colors hover:text-ink"
+            >
+              See biggest growth since listing →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {spottedEarly.map((repo) => (
+              <RepoCard key={repo.repo_id} repo={repo} />
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
         <Suspense fallback={<div className="panel hidden h-96 animate-pulse lg:block" />}>
           <FilterPanel
@@ -258,8 +299,9 @@ export default async function Page({
             <p className="mt-2 max-w-3xl text-[0.78rem] leading-relaxed text-ink-faint">
               Age is left out on purpose. Repos in a daily window share a
               similar age, so a growth rate would mostly repeat the star count.
-              Read the methodology page for the full collection method and its
-              limits.
+              Growth since listing is shown separately on each card, from the
+              star count frozen on listing day. Read the methodology page for
+              the full collection method and its limits.
             </p>
           </section>
 
