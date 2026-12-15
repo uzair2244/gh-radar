@@ -552,7 +552,8 @@ export const getRunInfo = unstable_cache(getRunInfoUncached, ["gh-radar-run"], {
   tags: ["gh-radar-data"],
 });
 
-async function getSpottedEarlyUncached(): Promise<RepoDoc[]> {
+/** Biggest verified growth stories, for the Spotted Early section. */
+export async function getSpottedEarly(): Promise<RepoDoc[]> {
   const db = await getDb();
   const rows = await db
     .collection<RepoDoc>("repos")
@@ -569,9 +570,4 @@ async function getSpottedEarlyUncached(): Promise<RepoDoc[]> {
   );
 }
 
-/** Biggest verified growth stories, for the Spotted Early section. */
-export const getSpottedEarly = unstable_cache(
-  getSpottedEarlyUncached,
-  ["gh-radar-spotted-early"],
-  { revalidate: FIVE_MINUTES, tags: ["gh-radar-data"] },
-);
+

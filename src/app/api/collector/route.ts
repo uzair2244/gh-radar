@@ -1349,6 +1349,22 @@ async function handleAction(
         warnings,
       };
     }
+    case "existing_repo_ids": {
+      if (!Array.isArray(payload.repo_ids) || payload.repo_ids.length > 1000) {
+        fail(400, "repo_ids batch is too large");
+      }
+      const ids = payload.repo_ids.map((value) => {
+        if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+          fail(400, "repo_id must be a positive integer");
+        }
+        return value;
+      });
+      const rows = await db
+        .collection("repos")
+        .find({ repo_id: { $in: ids } }, { projection: { _id: 0, repo_id: 1 } })
+        .toArray();
+      return { repo_ids: rows.map((row) => row.repo_id) };
+    }
     case "audit_baselines":
       return auditBaselines(db, payload);
     case "freeze_baselines":

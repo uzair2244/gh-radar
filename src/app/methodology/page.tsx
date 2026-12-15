@@ -40,14 +40,14 @@ export default function MethodologyPage() {
         current star count compared with that frozen starting count.
       </p>
       <p>
-        A small number of older records were captured more than once before
+        Many older records were captured more than once before
         baselines existed. For those, the card says tracked from a date
         instead of spotted at listing, because only the later count can be
         proven. Growth since listing sorting uses listing baselines only.
       </p>
       <h2>Keeping old repos current</h2>
       <p>
-        Listed repos are refreshed after discovery. Repos with 100 or more
+        Listed repos are refreshed alongside daily discovery. Repos with 100 or more
         stars refresh daily. Repos with 10 to 99 stars refresh every three
         days. The rest rotate through a weekly cycle. A daily sweep also
         checks the most starred recent repos in each watched topic, so a
