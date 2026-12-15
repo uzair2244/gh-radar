@@ -893,6 +893,87 @@ async function refreshQueue(db: Db, payload: Record<string, unknown>) {
   return { generated_at: now, count: rows.length, repos: rows };
 }
 
+const MAX_EXPORT_LIMIT = 2000;
+
+/**
+ * Read only export of repo text for embedding, cursor paginated by the
+ * unique repo_id index. Narrow fields only. Stars and created_at ride
+ * along as vector store payload filters; they are never embedded.
+ * Availability defaults to active for older documents that predate the
+ * field. Fetching one extra row tells the caller whether more pages exist.
+ */
+async function exportReposText(db: Db, payload: Record<string, unknown>) {
+  allowKeys(payload, new Set(["after_repo_id", "limit"]), "export payload");
+
+  let afterRepoId = 0;
+  if (payload.after_repo_id !== undefined && payload.after_repo_id !== null) {
+    const cursor = payload.after_repo_id;
+    if (typeof cursor !== "number" || !Number.isInteger(cursor) || cursor < 0) {
+      fail(400, "after_repo_id must be a non negative integer cursor");
+    }
+    afterRepoId = cursor;
+  }
+
+  let limit = 500;
+  if (payload.limit !== undefined) {
+    if (typeof payload.limit !== "number" || !Number.isInteger(payload.limit)) {
+      fail(400, "limit must be an integer");
+    }
+    limit = Math.min(Math.max(payload.limit, 1), MAX_EXPORT_LIMIT);
+  }
+
+  const docs = await db
+    .collection("repos")
+    .find(
+      { repo_id: { $gt: afterRepoId } },
+      {
+        projection: {
+          _id: 0,
+          repo_id: 1,
+          full_name: 1,
+          description: 1,
+          topics: 1,
+          matched_topics: 1,
+          language: 1,
+          availability: 1,
+          stars: 1,
+          created_at: 1,
+        },
+      },
+    )
+    .sort({ repo_id: 1 })
+    .limit(limit + 1)
+    .toArray();
+
+  const hasMore = docs.length > limit;
+  const page = hasMore ? docs.slice(0, limit) : docs;
+  const textOrNull = (value: unknown) =>
+    typeof value === "string" ? value : null;
+  const stringList = (value: unknown) =>
+    Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+  const rows = page.map((doc) => ({
+    repo_id: doc.repo_id,
+    full_name: textOrNull(doc.full_name),
+    description: textOrNull(doc.description),
+    topics: stringList(doc.topics),
+    matched_topics: stringList(doc.matched_topics),
+    language: textOrNull(doc.language),
+    availability:
+      doc.availability === "unavailable" ? "unavailable" : "active",
+    stars: numberOrZero(doc.stars),
+    created_at: textOrNull(doc.created_at),
+  }));
+
+  return {
+    count: rows.length,
+    rows,
+    next_cursor: hasMore ? rows[rows.length - 1].repo_id : null,
+    has_more: hasMore,
+  };
+}
+
 /**
  * Apply refreshed GitHub facts. Baseline fields and first_seen_at are never
  * written here, except that a repo still missing a baseline gets one frozen
@@ -1444,6 +1525,8 @@ async function handleAction(
       return freezeBaselines(db, payload);
     case "refresh_queue":
       return refreshQueue(db, payload);
+    case "export_repos_text":
+      return exportReposText(db, payload);
     case "repos_refresh":
       return reposRefresh(db, payload);
     case "report":
