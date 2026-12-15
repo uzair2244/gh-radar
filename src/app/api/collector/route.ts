@@ -1040,6 +1040,77 @@ async function reposRefresh(db: Db, payload: Record<string, unknown>) {
   };
 }
 
+/**
+ * Remove repos added by the first breakout sweep on 15 Dec 2026.
+ *
+ * That sweep upserted with touch_last_run_date off, so repos it inserted
+ * have a first_seen_at on 15 Dec 2026 and no last_run_date field at all.
+ * Discovery inserts always carry last_run_date, so the pair identifies
+ * exactly the sweep additions. Dry run returns the full id list for an
+ * audit record. A real run refuses to delete unless the live count
+ * matches the expected count the caller verified from the dry run.
+ */
+async function breakoutRemoval(db: Db, payload: Record<string, unknown>) {
+  const dryRun = payload.dry_run === undefined ? true : payload.dry_run;
+  if (typeof dryRun !== "boolean") fail(400, "dry_run must be a boolean");
+  const expected = payload.expected_count;
+  if (!dryRun && (typeof expected !== "number" || !Number.isInteger(expected) || expected <= 0)) {
+    fail(400, "expected_count must be a positive integer for a real removal");
+  }
+  const repos = db.collection("repos");
+  const window = {
+    first_seen_at: { $gte: "2026-12-15T00:00:00.000Z", $lt: "2026-12-16T00:00:00.000Z" },
+  };
+  const criterion = { ...window, last_run_date: { $exists: false } };
+  const [rows, discoverySameWindow, totalBefore] = await Promise.all([
+    repos
+      .find(criterion, {
+        projection: {
+          _id: 0,
+          repo_id: 1,
+          full_name: 1,
+          stars: 1,
+          created_at: 1,
+          first_seen_at: 1,
+          baseline_source: 1,
+          collected_via: 1,
+        },
+      })
+      .sort({ stars: -1, repo_id: 1 })
+      .toArray(),
+    repos.countDocuments({ ...window, last_run_date: { $exists: true } }),
+    repos.estimatedDocumentCount(),
+  ]);
+  const ids = rows.map((row) => numberOrZero(row.repo_id));
+  const result: Record<string, unknown> = {
+    dry_run: dryRun,
+    criterion:
+      "first_seen_at on 2026-12-15 UTC and last_run_date missing (breakout inserts skip last_run_date, discovery inserts always set it)",
+    count: rows.length,
+    discovery_listed_same_window: discoverySameWindow,
+    total_before: totalBefore,
+    sample: rows.slice(0, 10),
+    repos: rows.map((row) => ({ repo_id: row.repo_id, full_name: row.full_name })),
+  };
+  if (dryRun) return result;
+  if (rows.length !== expected) {
+    fail(409, `breakout removal count ${rows.length} does not match expected ${expected}, nothing deleted`);
+  }
+  let snapshotsDeleted = 0;
+  let reposDeleted = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    const snap = await db.collection(SNAPSHOTS_COLL).deleteMany({ repo_id: { $in: batch } });
+    snapshotsDeleted += snap.deletedCount ?? 0;
+    const del = await repos.deleteMany({ repo_id: { $in: batch } });
+    reposDeleted += del.deletedCount ?? 0;
+  }
+  result.snapshots_deleted = snapshotsDeleted;
+  result.repos_deleted = reposDeleted;
+  result.total_after = await repos.estimatedDocumentCount();
+  return result;
+}
+
 async function handleAction(
   db: Db,
   action: string,
@@ -1365,6 +1436,8 @@ async function handleAction(
         .toArray();
       return { repo_ids: rows.map((row) => row.repo_id) };
     }
+    case "breakout_removal":
+      return breakoutRemoval(db, payload);
     case "audit_baselines":
       return auditBaselines(db, payload);
     case "freeze_baselines":
